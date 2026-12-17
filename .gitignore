@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+tests/test-out/
+tests/eng-test.js
+tests/fixtures/*.docx
+*.log
+.DS_Store
+.env*
+
+tests/*.png

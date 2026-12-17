@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="both">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f8f4">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__HASH__'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>纸序 PaperStyle · 论文格式转换 · Manuscript Formatter</title>
+<meta name="description" content="在浏览器本地为研究论文调整 Word 排版，支持 Late Imperial China 与 Modern China 两种投稿格式。">
+<link rel="icon" href="data:image/svg+xml;base64,__ICON__">
+<style>__CSS__</style>
+</head>
+<body>
+<header><div class="wrap topbar">
+  <a href="./" class="brand" id="home" aria-label="纸序 PaperStyle 工作台">__MARK__<strong>纸序</strong><span>PaperStyle</span></a>
+  <nav aria-label="主导航">
+    <button id="studio" aria-current="page"><span class="pair"><span lang="zh-CN">排版工作台</span><span lang="en">Workspace</span></span></button>
+    <button id="guides"><span class="pair"><span lang="zh-CN">期刊规范</span><span lang="en">Journal guides</span></span></button>
+    <button id="help"><span class="pair"><span lang="zh-CN">使用帮助</span><span lang="en">Help</span></span></button>
+  </nav>
+  <button class="privacy" id="privacy"><i data-i="ShieldCheck"></i><span class="pair"><span lang="zh-CN">文稿仅在本地处理</span><span lang="en">Processed on device</span></span></button>
+  <label class="language"><i data-i="Globe"></i><span id="langShow">中 / EN</span><i data-i="ChevronDown"></i>
+    <select id="language" aria-label="界面语言 / Language">
+      <option value="both">中英对照 · Bilingual</option>
+      <option value="zh">简体中文</option>
+      <option value="en">English</option>
+    </select>
+  </label>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div class="hills" aria-hidden="true"></div>
+    <div class="lead"><h1><span class="pair"><span lang="zh-CN">论文格式转换</span><span lang="en">Manuscript Formatter</span></span></h1>
+    <p><span class="pair"><span lang="zh-CN">按目标期刊要求调整排版，保留论文原文。</span><span lang="en">Format your paper for a journal while preserving the original text.</span></span></p></div>
+  </div>
+  <div class="workspace" id="workspace">
+    <section class="sheet controls" aria-label="排版工作台">
+      <div class="row"><h2><span class="number">1</span><span class="pair"><span lang="zh-CN">上传论文</span><span lang="en">Upload manuscript</span></span></h2>
+      <button class="subLink" id="sample"><i data-i="FileText"></i><span class="pair"><span lang="zh-CN">试用示例</span><span lang="en">Try sample</span></span></button></div>
+      <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" id="upload" hidden>
+      <button class="drop" id="drop">
+        <span class="upArt"><i data-i="CloudUpload"></i></span>
+        <span class="dropTitle"><span class="pair"><span lang="zh-CN"><b>点击上传</b> 或将文件拖至此处</span><span lang="en"><b>Choose a file</b> or drag it here</span></span></span>
+        <span class="hint">.docx　·　≤ 20 MB</span>
+      </button>
+      <div id="file" class="file" hidden>
+        <span class="fileIcon"><i data-i="FileCheck2"></i></span>
+        <div><strong id="filename"></strong><span id="meta"></span></div>
+        <button class="icon" id="clear" title="移除文稿" aria-label="移除文稿"><i data-i="X"></i></button>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <div class="row target"><h2 id="journal-label"><span class="number">2</span><span class="pair"><span lang="zh-CN">选择目标期刊</span><span lang="en">Target journal</span></span></h2>
+      <button class="subLink" id="rules"><span class="pair"><span lang="zh-CN">查看规范</span><span lang="en">Guide</span></span><i data-i="ArrowUpRight"></i></button></div>
+      <div class="journals" role="radiogroup" aria-labelledby="journal-label">
+        <label class="journal"><input type="radio" name="journal" value="lic" checked>
+          <span class="cover red" aria-hidden="true">__LIC__</span>
+          <span class="jcopy"><strong>Late Imperial China</strong><small>Johns Hopkins University Press</small></span>
+          <span class="dot"><i data-i="Check"></i></span>
+        </label>
+        <label class="journal"><input type="radio" name="journal" value="mc">
+          <span class="cover blue" aria-hidden="true">__MC__</span>
+          <span class="jcopy"><strong>Modern China</strong><small>SAGE Publications</small></span>
+          <span class="dot"><i data-i="Check"></i></span>
+        </label>
+      </div>
+      <button class="options" id="options"><i data-i="SlidersHorizontal"></i><span class="pair"><span lang="zh-CN">排版设置</span><span lang="en">Settings</span></span><span id="summary"></span><i data-i="ChevronRight"></i></button>
+      <button class="primary" id="start"><i data-i="WandSparkles"></i><span class="pair"><span lang="zh-CN">开始排版</span><span lang="en">Format manuscript</span></span></button>
+      <div class="safe"><i data-i="ShieldCheck"></i><span class="pair"><span lang="zh-CN">仅调整格式，不修改原文内容</span><span lang="en">Your text stays unchanged</span></span></div>
+      <button id="mobilePreview"><span class="pair"><span lang="zh-CN">查看排版预览</span><span lang="en">View preview</span></span><i data-i="ArrowDown"></i></button>
+    </section>
+    <section class="sheet proof" id="proof" aria-label="排版预览">
+      <div class="tools">
+        <h2><i data-i="BookOpen"></i><span class="pair"><span lang="zh-CN">排版预览</span><span lang="en">Preview</span></span></h2><span class="chip" id="demo"><span class="pair"><span lang="zh-CN">示例文稿</span><span lang="en">Sample</span></span></span>
+        <div class="modes" aria-label="预览模式">
+          <button id="orig" aria-pressed="false"><span class="pair"><span lang="zh-CN">原稿</span><span lang="en">Original</span></span></button>
+          <button id="after" aria-pressed="true"><span class="pair"><span lang="zh-CN">排版后</span><span lang="en">Formatted</span></span></button>
+        </div>
+        <span class="rule"></span>
+        <button class="icon" id="expand" title="放大预览" aria-label="放大预览"><i data-i="Maximize"></i></button>
+      </div>
+      <div class="surface" id="surface" tabindex="0" aria-label="可滚动的文稿文字预览">
+        <div class="viewport"><article class="page" id="page" lang="en" aria-label="预览内容"></article></div>
+      </div>
+      <div class="tools bottom">
+        <span id="previewNote">文字预览，分页以 Word 为准</span><div id="jump"></div>
+        <div class="zoom">
+          <button id="less" class="icon" title="缩小" aria-label="缩小"><i data-i="Minus"></i></button>
+          <button id="ratio" title="重置缩放">100%</button>
+          <button id="more" class="icon" title="放大" aria-label="放大"><i data-i="Plus"></i></button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer><span>© 2026 纸序 PaperStyle</span><a href="./PaperStyle.html" download="PaperStyle.html" id="offline"><i data-i="Download"></i><span class="pair"><span lang="zh-CN">下载离线版</span><span lang="en">Offline version</span></span></a><button id="about"><span class="pair"><span lang="zh-CN">关于与隐私</span><span lang="en">About & privacy</span></span></button><button id="credits"><span class="pair"><span lang="zh-CN">开源许可</span><span lang="en">Licenses</span></span></button></footer>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle">
+  <div class="dialogHead"><h2 id="dialogTitle"></h2><button class="icon" id="close" aria-label="关闭"><i data-i="X"></i></button></div>
+  <div class="body" id="dialogBody"></div>
+  <div class="actions" id="actions"></div>
+</dialog>
+<dialog id="large" aria-label="全屏文稿预览"></dialog>
+<div id="busy" hidden role="status"><div class="spin"></div><span><span class="pair"><span lang="zh-CN">正在本地排版并校验文字…</span><span lang="en">Formatting and checking your text locally…</span></span></span></div>
+<div class="live" id="live" role="status" aria-live="polite"></div>
+<noscript>请启用 JavaScript 后使用本地排版功能。 Enable JavaScript to format documents locally.</noscript>
+<script>__JS__</script>
+</body></html>
