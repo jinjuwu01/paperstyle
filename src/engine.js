@@ -2,6 +2,9 @@ import {unzipSync,zipSync} from 'fflate'
 import {convertNotes} from './notes.js'
 
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const A='http://schemas.openxmlformats.org/drawingml/2006/main'
+const DC='http://purl.org/dc/elements/1.1/'
+const CP='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'
 const MAIN='word/document.xml', TYPES='[Content_Types].xml'
 const paths=[MAIN,'word/footnotes.xml','word/endnotes.xml']
 const attr=(e,k='val')=>e?.getAttributeNS(W,k)
@@ -11,42 +14,65 @@ const encoded=s=>new TextEncoder().encode(s)
 const decode=b=>new TextDecoder('utf-8',{fatal:true}).decode(b)
 const same=(a,b)=>a.length===b.length && a.every((byte,i)=>b[i]===byte)
 const mb=1024*1024
-const bad='无法读取此文件。请用 Word 另存为未加密的标准 .docx 再试。'
+const HAN=/\p{Script=Han}/u
+const WORD=/\p{Script=Han}|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
+export const messages={
+  bad:'This file could not be read. Save an unencrypted .docx copy in Word and try again.',
+  large:'This file is larger than 20 MB. Compress the images in Word and try again.',
+  complex:'The unpacked document is too large or complex to process. Reduce the file size and try again.',
+  macros:'PaperStyle can’t process documents with macros, digital signatures or ActiveX controls. Save a plain .docx copy in Word and try again.',
+  macroEnabled:'Save a macro-free .docx copy in Word and try again.',
+  tracked:'This document contains tracked changes. Accept or reject them in a copy of the file in Word, then try again.',
+  altChunk:'Some embedded content has to be processed by Word first. Open the document in Word, save a new copy and try again.',
+  protected:'Editing is restricted in this document. Choose an editable Word copy.',
+  tooMany:'This document has too many paragraphs or formatting segments. Split it into smaller files in Word.',
+  empty:'No body text was found. Image-only scans can’t be formatted.',
+  mismatch:'The formatted copy didn’t match the original text, so the download was stopped. Your original file is unchanged.',
+  noteCount:'The number of notes changed during formatting, so the download was stopped.'
+}
 const fail=message=>{throw new UserError(message)}
 export class UserError extends Error {}
 
 function unpack(bytes){
   let size=0, count=0
   const names=new Set()
-  if(bytes.length>20*mb) fail('文件超过 20 MB。请先在 Word 中压缩图片。')
+  if(bytes.length>20*mb) fail(messages.large)
   const files=unzipSync(bytes,{filter:({name,originalSize,compression,size:compressed})=>{
     if(++count>2500 || (size+=originalSize)>80*mb || (name.endsWith('.xml')&&originalSize>12*mb))
-      fail('解压后的文档过大或结构过于复杂，请缩小文件后再试。')
-    if(!name||names.has(name.toLowerCase())||name.includes('\\')||name.startsWith('/')||name.split('/').some(x=>['.','..','__proto__','prototype','constructor'].includes(x))||(!compression&&compressed!==originalSize))fail(bad)
-    if(/vbaProject|_xmlsignatures|activeX/i.test(name))fail('暂不支持含宏、数字签名或 ActiveX 的文档。')
+      fail(messages.complex)
+    if(!name||names.has(name.toLowerCase())||name.includes('\\')||name.startsWith('/')||name.split('/').some(x=>['.','..','__proto__','prototype','constructor'].includes(x))||(!compression&&compressed!==originalSize))fail(messages.bad)
+    if(/vbaProject|_xmlsignatures|activeX/i.test(name))fail(messages.macros)
     names.add(name.toLowerCase())
     return true
   }})
-  if(!files[MAIN]||!files[TYPES]||!files['_rels/.rels']||!decode(files[TYPES]).includes('wordprocessingml.document.main+xml'))fail(bad)
+  if(!files[MAIN]||!files[TYPES]||!files['_rels/.rels']||!decode(files[TYPES]).includes('wordprocessingml.document.main+xml'))fail(messages.bad)
   for(const [k,b] of Object.entries(files)){
-    if(/\.(xml|rels)$/i.test(k)&&/<!DOCTYPE|<!ENTITY/i.test(decode(b)))fail(bad)
-    if(k===TYPES&&/macroEnabled/i.test(decode(b)))fail('请将含宏文档另存为不含宏的 .docx 后再试。')
+    if(/\.(xml|rels)$/i.test(k)&&/<!DOCTYPE|<!ENTITY/i.test(decode(b)))fail(messages.bad)
+    if(k===TYPES&&/macroEnabled/i.test(decode(b)))fail(messages.macroEnabled)
   }
   return files
 }
 function parse(b){
   const doc=new DOMParser().parseFromString(decode(b),'application/xml')
-  if(doc.getElementsByTagName('parsererror').length||doc.documentElement.namespaceURI!==W)fail(bad)
+  if(doc.getElementsByTagName('parsererror').length||doc.documentElement.namespaceURI!==W)fail(messages.bad)
   return doc
+}
+// Parts outside WordprocessingML (theme, document properties) are read only for
+// information. A damaged part is ignored instead of rejecting the manuscript.
+function looseParse(b){
+  try{
+    const doc=new DOMParser().parseFromString(decode(b),'application/xml')
+    return doc.getElementsByTagName('parsererror').length?null:doc
+  }catch{return null}
 }
 const serialize=doc=>encoded(new XMLSerializer().serializeToString(doc))
 function parts(files){
   const docs=paths.map(p=>files[p]?parse(files[p]):null)
-  if(!child(docs[0].documentElement,'body'))fail(bad)
+  if(!child(docs[0].documentElement,'body'))fail(messages.bad)
   for(const doc of docs) if(doc){
     if(['del','ins','moveFrom','moveTo','pPrChange','rPrChange','sectPrChange','delText','tblPrChange'].some(k=>doc.getElementsByTagNameNS(W,k).length))
-      fail('检测到未处理的修订。请先在 Word 副本中逐项确认修订，再导入排版。')
-    if(doc.getElementsByTagNameNS(W,'altChunk').length)fail('文档中有尚未展开的嵌入内容，请先用 Word 另存为新副本。')
+      fail(messages.tracked)
+    if(doc.getElementsByTagNameNS(W,'altChunk').length)fail(messages.altChunk)
   }
   return docs
 }
@@ -71,27 +97,83 @@ function fingerprint(docs){
   const notes=docs.slice(1).flatMap(doc=>ordinaryNotes(doc).map(n=>[attr(n,'id'),signature(n)]))
   return signature(docs[0])+JSON.stringify(notes)
 }
+function themeFonts(files){
+  const out={}
+  const path=Object.keys(files).find(k=>/^word\/theme\/theme\d*\.xml$/.test(k))
+  const xml=path&&looseParse(files[path])
+  if(!xml)return out
+  for(const kind of ['major','minor']){
+    const font=xml.getElementsByTagNameNS(A,kind+'Font')[0]
+    const latin=font&&[...font.children].find(c=>c.localName==='latin')
+    if(latin)out[kind]=latin.getAttribute('typeface')||''
+  }
+  return out
+}
 function getStyles(files){
   const map=new Map()
+  map.defaults={p:null,r:null}
+  map.defaultPara='Normal'
   if(files['word/styles.xml']){
     const xml=parse(files['word/styles.xml'])
-    for(const e of nodes(xml,'style'))map.set(attr(e,'styleId'),{name:attr(child(e,'name')),base:attr(child(e,'basedOn')),p:child(e,'pPr'),r:child(e,'rPr')})
+    for(const e of nodes(xml,'style')){
+      const id=attr(e,'styleId')
+      map.set(id,{name:attr(child(e,'name')),base:attr(child(e,'basedOn')),p:child(e,'pPr'),r:child(e,'rPr')})
+      if(attr(e,'type')==='paragraph'&&['1','true','on'].includes(attr(e,'default')))map.defaultPara=id
+    }
+    const defaults=child(xml.documentElement,'docDefaults')
+    map.defaults={p:child(child(defaults,'pPrDefault'),'pPr'),r:child(child(defaults,'rPrDefault'),'rPr')}
   }
+  map.theme=themeFonts(files)
   return map
+}
+// Ordered property sources: direct formatting, the style chain, then document defaults.
+function chain(styles,id){
+  const out=[], seen=new Set()
+  for(let s=styles.get(id);s&&!seen.has(s);s=styles.get(s.base)){seen.add(s);out.push(s)}
+  return out
+}
+function find(sources,key,names){
+  for(const src of sources){
+    const e=child(src,key)
+    if(e&&(!names||names.some(n=>e.hasAttributeNS(W,n))))return e
+  }
+}
+function fontOf(sources,kind,theme){
+  for(const src of sources){
+    const e=child(src,'rFonts')
+    if(!e)continue
+    const themed=attr(e,kind+'Theme')
+    if(themed)return kind==='ascii'?theme[/^major/.test(themed)?'major':'minor']||'':''
+    if(attr(e,kind))return attr(e,kind)
+  }
+  return ''
+}
+function metadata(files){
+  const out={author:false,comments:0,pageNumbers:false}
+  const core=files['docProps/core.xml']&&looseParse(files['docProps/core.xml'])
+  if(core)out.author=[...core.getElementsByTagNameNS(DC,'creator'),...core.getElementsByTagNameNS(CP,'lastModifiedBy')].some(e=>e.textContent.trim())
+  const comments=files['word/comments.xml']&&looseParse(files['word/comments.xml'])
+  if(comments)out.comments=nodes(comments,'comment').length
+  for(const [k,b] of Object.entries(files)){
+    if(!/^word\/(header|footer)\d*\.xml$/.test(k))continue
+    const xml=looseParse(b)
+    if(xml&&(nodes(xml,'instrText').some(e=>/^\s*PAGE\b/.test(e.textContent))||nodes(xml,'fldSimple').some(e=>/^\s*PAGE\b/.test(attr(e,'instr')||''))))out.pageNumbers=true
+  }
+  return out
 }
 export function inspect(bytes){
   try{
     const files=unpack(bytes)
     if(files['word/settings.xml']){
       const settings=parse(files['word/settings.xml'])
-      if(nodes(settings,'documentProtection').some(e=>['1','true','on'].includes(attr(e,'enforcement'))))fail('此文档已限制编辑，请使用可编辑的 Word 副本。')
+      if(nodes(settings,'documentProtection').some(e=>['1','true','on'].includes(attr(e,'enforcement'))))fail(messages.protected)
     }
     const docs=parts(files)
-    if(docs.some(d=>d&&(d.getElementsByTagNameNS(W,'r').length>55000||d.getElementsByTagNameNS(W,'p').length>15000)))fail('文档段落或格式片段过多，请在 Word 中分篇处理。')
-    if(!nodes(docs[0],'t').some(t=>t.textContent.trim()))fail('文档没有可排版的正文。暂不支持纯图片扫描件。')
+    if(docs.some(d=>d&&(d.getElementsByTagNameNS(W,'r').length>55000||d.getElementsByTagNameNS(W,'p').length>15000)))fail(messages.tooMany)
+    if(!nodes(docs[0],'t').some(t=>t.textContent.trim()))fail(messages.empty)
     const styles=getStyles(files)
-    return {files,styles,before:fingerprint(docs),preview:extract(docs,styles)}
-  }catch(e){if(e instanceof UserError)throw e;fail(bad)}
+    return {files,styles,before:fingerprint(docs),preview:extract(docs,styles),meta:metadata(files)}
+  }catch(e){if(e instanceof UserError)throw e;fail(messages.bad)}
 }
 
 // Insert properties in schema order to preserve compatibility with desktop Word.
@@ -126,7 +208,7 @@ function classify(doc,styles){
   let refs=false
   return nodes(doc,'p').map(p=>{
     const pp=child(p,'pPr')
-    const id=attr(child(pp,'pStyle'))||'Normal'
+    const id=attr(child(pp,'pStyle'))||styles.defaultPara
     const style=styles.get(id)
     const name=(style?.name||id).replace(/\s/g,'')
     const text=nodes(p,'t').map(n=>n.textContent).join('').trim()
@@ -138,18 +220,22 @@ function classify(doc,styles){
     if(!inTable&&(head||title||/^(?:appendix|appendices|附录|附錄|notes|endnotes|acknowledg(e)?ments|注释|注釋)(\b|$)/i.test(text)))refs=false
     if(bibHead)refs=true
     const bib=!inTable&&!bibHead&&!!text&&(refs||/^(bibliography|references?|参考文献|參考文獻|书目|書目)$/i.test(name))
-    return {p,style,title,head:head||bibHead,bib,bibHead,text}
+    return {p,id,style,title,head:head||bibHead,bib,bibHead,text,inTable}
   })
 }
+const JUSTIFIED=new Set(['both','distribute','thaiDistribute','lowKashida','mediumKashida','highKashida'])
+export const PAPER={letter:[12240,15840],a4:[11906,16838]}
 function stylePart(doc,styles,opts,role){
   const ps=classify(doc,styles)
-  for(const {p,title,bib,bibHead,style} of ps){
+  for(const {p,id,title,bib,bibHead,style} of ps){
     if(role && !ordinaryParent(p))continue
     const pp=prop(p,'pPr')
     if(opts.spacing){
       prop(pp,'snapToGrid',{val:0})
       prop(pp,'spacing',{lineRule:'auto',line:Math.round(opts.spacing*240),before:0,after:0,beforeLines:null,afterLines:null,beforeAutospacing:0,afterAutospacing:0})
     }
+    // Unjustify: only paragraphs that resolve to justified text become left-aligned.
+    if(opts.ragged && JUSTIFIED.has(attr(find([pp,...chain(styles,id).map(s=>s.p),styles.defaults.p],'jc'))))prop(pp,'jc',{val:'left'})
     if(!role && title && opts.center)prop(pp,'jc',{val:'center'})
     if(!role && bibHead && opts.newPage)prop(pp,'pageBreakBefore',{val:1})
     if(!role && bib && opts.hanging && !numbered(pp,style,styles)){
@@ -159,16 +245,15 @@ function stylePart(doc,styles,opts,role){
   for(const r of nodes(doc,'r')){
     if(!r.getElementsByTagNameNS(W,'t').length || child(r,'drawing') || child(r,'pict') || child(r,'object') || (role&&!ordinaryParent(r)))continue
     const rp=prop(r,'rPr')
-    const fontName=attr(child(rp,'rFonts'),'ascii')
-    if(opts.font&&!/symbol|wingdings|webdings|dingbats|cambria math/i.test(fontName||'')){
-      prop(rp,'rFonts',{ascii:opts.font,hAnsi:opts.font,asciiTheme:null,hAnsiTheme:null})
-    }
+    const symbol=/symbol|wingdings|webdings|dingbats|cambria math/i.test(attr(child(rp,'rFonts'),'ascii')||'')
+    if(opts.font&&!symbol)prop(rp,'rFonts',{ascii:opts.font,hAnsi:opts.font,asciiTheme:null,hAnsiTheme:null})
+    if(opts.cjk&&!symbol)prop(rp,'rFonts',{eastAsia:opts.cjk,eastAsiaTheme:null})
     if(opts.pt){
       prop(rp,'sz',{val:opts.pt*2})
       prop(rp,'szCs',{val:opts.pt*2})
     }
   }
-  if(!role && opts.page){
+  if(!role && (opts.paper || opts.margins)){
     const sects=nodes(doc,'sectPr')
     if(!sects.length){
       const sec=doc.createElementNS(W,'w:sectPr')
@@ -176,10 +261,16 @@ function stylePart(doc,styles,opts,role){
       sects.push(sec)
     }
     for(const sec of sects){
-      const wide=attr(child(sec,'pgSz'),'orient')==='landscape'
-      prop(sec,'pgSz',{w:wide?15840:12240,h:wide?12240:15840,code:null})
-      const mar=prop(sec,'pgMar',{top:1440,bottom:1440,left:1440,right:1440})
-      for(const k of ['header','footer','gutter'])if(attr(mar,k)==null)prop(sec,'pgMar',{[k]:k==='gutter'?0:720})
+      if(PAPER[opts.paper]){
+        const [w,h]=PAPER[opts.paper]
+        const wide=attr(child(sec,'pgSz'),'orient')==='landscape'
+        prop(sec,'pgSz',{w:wide?h:w,h:wide?w:h,code:null})
+      }
+      if(opts.margins){
+        const tw=Math.round(opts.margins*1440)
+        const mar=prop(sec,'pgMar',{top:tw,bottom:tw,left:tw,right:tw})
+        for(const k of ['header','footer','gutter'])if(attr(mar,k)==null)prop(sec,'pgMar',{[k]:k==='gutter'?0:720})
+      }
     }
   }
 }
@@ -188,9 +279,18 @@ function ordinaryParent(e){
   while(n && n.localName!=='footnote'&& n.localName!=='endnote')n=n.parentElement
   return n&&(!attr(n,'type')||attr(n,'type')==='normal')?n:null
 }
+function geometry(doc){
+  const body=child(doc.documentElement,'body')
+  const sec=child(body,'sectPr')||nodes(doc,'sectPr').pop()
+  const size=child(sec,'pgSz'), mar=child(sec,'pgMar')
+  const read=(e,k,d,min=1)=>{const v=Math.abs(Number(attr(e,k)));return Number.isFinite(v)&&v>=min?v:d}
+  return {w:read(size,'w',12240),h:read(size,'h',15840),left:read(mar,'left',1440,0),right:read(mar,'right',1440,0),top:read(mar,'top',1440,0)}
+}
+// A continuous text preview. Sizes, spacing and indents are read from direct
+// formatting, styles and document defaults so the page can be drawn to scale.
 function extract(docs,styles){
   const body=[],footnote=[],endnote=[]
-  let references=0, hasHan=false, words=0, cut=false
+  let references=0, words=0, noteWords=0, bibWords=0, hanBody=false, hanNotes=false, hanBib=false, cut=false
   const lengths=[0,0,0]
   const sequence={footnote:new Map(),endnote:new Map()}
   for(const ref of docs[0].getElementsByTagNameNS(W,'*')){
@@ -201,22 +301,25 @@ function extract(docs,styles){
   for(const [idx,doc] of docs.entries()){
     if(!doc)continue
     const output=[body,footnote,endnote][idx]
+    let shown=0
     for(const t of nodes(doc,'t'))if(!idx||ordinaryParent(t))lengths[idx]+=Array.from(t.textContent).length
     let lastNote
-    for(const {p,title,head,bib,bibHead,style,text} of classify(doc,styles)){
+    for(const {p,id,title,head,bib,bibHead,text,inTable} of classify(doc,styles)){
       const parent=idx?ordinaryParent(p):null
       if(idx&&!parent)continue
-      if(!text)continue
-      if(!idx && bib)references++
-      if((idx||bib)&&/\p{Script=Han}/u.test(text))hasHan=true
-      words+=(text.match(/\p{Script=Han}|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)||[]).length
-      if(output.length>=400){cut=true;continue}
-      const pp=child(p,'pPr')
-      const pkey=k=>child(pp,k)||child(style?.p,k)
-      const align=attr(pkey('jc'))
-      const line=pkey('spacing')
-      let spacing=Number(attr(line,'line'))/240
-      if(!spacing||spacing<1||spacing>3||['exact','atLeast'].includes(attr(line,'lineRule')))spacing=1.35
+      if(text){
+        const n=(text.match(WORD)||[]).length
+        words+=n
+        if(idx){noteWords+=n;if(HAN.test(text))hanNotes=true}
+        else if(bib){references++;bibWords+=n;if(HAN.test(text))hanBib=true}
+        else if(HAN.test(text))hanBody=true
+      }
+      if(shown>=400){if(text)cut=true;continue}
+      const pp=child(p,'pPr'), paraStyles=chain(styles,id)
+      const psrc=[pp,...paraStyles.map(s=>s.p),styles.defaults.p]
+      const rpara=[child(pp,'rPr'),...paraStyles.map(s=>s.r),styles.defaults.r]
+      const num=(e,k)=>Number(attr(e,k))||0
+      const markSize=Number(attr(find(rpara,'sz')))/2||10
       const runs=[]
       if(parent&&parent!==lastNote){
         const group=sequence[idx===1?'footnote':'endnote']
@@ -226,11 +329,11 @@ function extract(docs,styles){
       for(const r of nodes(p,'r')){
         if(r.parentElement?.localName==='p'&&r.parentElement!==p)continue
         const rp=child(r,'rPr')
-        const rkey=k=>child(rp,k)||child(style?.r,k)
-        const on=k=>!!rkey(k)&&!['0','false','off'].includes(attr(rkey(k)))
-        const size=Number(attr(rkey('sz')))/2
+        const rsrc=[rp,...chain(styles,attr(child(rp,'rStyle'))).map(s=>s.r),...paraStyles.map(s=>s.r),styles.defaults.r]
+        const get=k=>find(rsrc,k)
+        const on=k=>!!get(k)&&!['0','false','off'].includes(attr(get(k)))
         if(on('vanish'))continue
-        const data={bold:on('b'),italic:on('i'),sup:attr(rkey('vertAlign'))==='superscript',font:attr(rkey('rFonts'),'ascii'),pt:size||12}
+        const data={bold:on('b'),italic:on('i'),sup:attr(get('vertAlign'))==='superscript',font:fontOf(rsrc,'ascii',styles.theme),ea:fontOf(rsrc,'eastAsia',styles.theme),pt:Number(attr(get('sz')))/2||10}
         for(const n of r.children){
           if(n.namespaceURI!==W)continue
           if(['footnoteReference','endnoteReference'].includes(n.localName)){
@@ -241,10 +344,36 @@ function extract(docs,styles){
           }
         }
       }
-      if(runs.length)output.push({runs,title,head,bib,bibHead,spacing,align,hanging:!!Number(attr(pkey('ind'),'hanging')),page:!!pkey('pageBreakBefore')})
+      const size=Math.max(0,...runs.filter(r=>!r.sup&&r.t.trim()).map(r=>r.pt))||markSize
+      const lineEl=find(psrc,'spacing',['line'])
+      let spacing=num(lineEl,'line')/240
+      if(!spacing||spacing<.5||spacing>4||['exact','atLeast'].includes(attr(lineEl,'lineRule')))spacing=1
+      const gap=k=>{
+        const lines=find(psrc,'spacing',[k+'Lines'])
+        return lines?num(lines,k+'Lines')/100*size*1.15:num(find(psrc,'spacing',[k]),k)/20
+      }
+      const fh=find(psrc,'ind',['firstLine','hanging','firstLineChars','hangingChars'])
+      const indent=(k)=>{const e=find(psrc,'ind',[k,k==='left'?'start':'end',k+'Chars']);return e?(num(e,k+'Chars')?num(e,k+'Chars')/100*size:(num(e,k)||num(e,k==='left'?'start':'end'))/20):0}
+      const breakEl=find(psrc,'pageBreakBefore')
+      const entry={runs,title,head,bib,bibHead,cell:inTable,spacing,size,align:attr(find(psrc,'jc')),
+        before:gap('before'),after:gap('after'),left:indent('left'),right:indent('right'),
+        first:fh?(num(fh,'firstLineChars')/100*size||num(fh,'firstLine')/20):0,hang:fh?(num(fh,'hangingChars')/100*size||num(fh,'hanging')/20):0,
+        page:!!breakEl&&!['0','false','off'].includes(attr(breakEl))}
+      if(text){shown++;output.push(entry)}
+      else if(nodes(p,'drawing').length||nodes(p,'pict').length||nodes(p,'object').length)output.push({...entry,figure:true,runs:[]})
+      else if(!runs.some(r=>r.sup))output.push({...entry,empty:true,runs:[]})
+      else output.push(entry)
     }
   }
-  return {body,footnote,endnote,words,references,hasHan,cut,chars:lengths[0],noteChars:lengths[1]+lengths[2],feet:ordinaryNotes(docs[1]).length,ends:ordinaryNotes(docs[2]).length,
+  const flags={ibid:0,opcit:0,pp:0}
+  for(const doc of docs.slice(1))for(const n of ordinaryNotes(doc)){
+    const s=nodes(n,'t').map(t=>t.textContent).join('')
+    if(/\bibid\b/i.test(s))flags.ibid++
+    if(/\bop\.?\s?cit\b/i.test(s))flags.opcit++
+    if(/(?:^|[\s(\[,;:])pp?\.\s?\d/.test(s))flags.pp++
+  }
+  return {body,footnote,endnote,words,noteWords,bibWords,references,hanBody,hanNotes,hanBib,flags,cut,page:geometry(docs[0]),
+    chars:lengths[0],noteChars:lengths[1]+lengths[2],feet:ordinaryNotes(docs[1]).length,ends:ordinaryNotes(docs[2]).length,
     objects:nodes(docs[0],'tbl').length+nodes(docs[0],'drawing').length+nodes(docs[0],'pict').length,
     fields:nodes(docs[0],'fldChar').length+nodes(docs[0],'fldSimple').length}
 }
@@ -263,8 +392,8 @@ export function transform(source,opts){
   const checked=parts(saved)
   const exempt=new Set([...paths,...(result.converted?['word/settings.xml','word/_rels/document.xml.rels','word/_rels/footnotes.xml.rels','word/_rels/endnotes.xml.rels',TYPES]:[])])
   if(fingerprint(checked)!==source.before||Object.keys(source.files).some(k=>!saved[k]||(!exempt.has(k)&&!same(source.files[k],saved[k]))))
-    fail('导出副本与原文的内容校验未通过，已停止下载。请保留原稿。')
+    fail(messages.mismatch)
   const preview=extract(checked,source.styles)
-  if(result.converted&&((opts.notes==='footnote'?preview.feet:preview.ends)!==result.converted))fail('注释数量不一致，已停止导出。')
+  if(result.converted&&((opts.notes==='footnote'?preview.feet:preview.ends)!==result.converted))fail(messages.noteCount)
   return {...result,bytes,preview}
 }

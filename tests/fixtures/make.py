@@ -40,7 +40,7 @@ def native_part(kind, with_link, empty):
      {entries}
     </w:{n}s>""".encode()
 
-def generate(name, active=('foot',), with_link=False, empty=(), tracked=False, advanced=False, simple=False):
+def generate(name, active=('foot',), with_link=False, empty=(), tracked=False, advanced=False, simple=False, justified=False):
     d=Document()
     d.core_properties.author='Anonymous testing'
     d.sections[0].page_width=Mm(210)
@@ -48,6 +48,9 @@ def generate(name, active=('foot',), with_link=False, empty=(), tracked=False, a
     d.sections[0].left_margin=Mm(32)
     d.styles['Normal'].font.size=Pt(11)
     d.styles['Normal'].font.name='Calibri'
+    if justified:
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        d.styles['Normal'].paragraph_format.alignment=WD_ALIGN_PARAGRAPH.JUSTIFY
     d.add_heading('Canals and Markets in Qing China',level=0)
     d.add_heading('The Jiangnan economy',level=1)
     p=d.add_paragraph()
@@ -116,6 +119,9 @@ def generate(name, active=('foot',), with_link=False, empty=(), tracked=False, a
         E.SubElement(rels,'{%s}Relationship'%PR,Id='rId'+part,Type=R+'/'+part,Target=part+'.xml')
         E.SubElement(ct,'{%s}Override'%CT,PartName='/word/'+part+'.xml',ContentType='application/vnd.openxmlformats-officedocument.wordprocessingml.'+part+'+xml')
         parts['word/'+part+'.xml']=native_part(kind,with_link,kind in empty)
+        if justified:
+            n=kind+'note'
+            parts['word/'+part+'.xml']=parts['word/'+part+'.xml'].replace(f'<w:pStyle w:val="{n.title()}Text"/>'.encode(),f'<w:pStyle w:val="{n.title()}Text"/><w:jc w:val="both"/>'.encode())
         if with_link and kind in active:
             parts['word/_rels/'+part+'.xml.rels']=f'<Relationships xmlns="{PR}"><Relationship Id="rIdLink" Type="{R}/hyperlink" Target="https://example.org/catalogue" TargetMode="External"/></Relationships>'.encode()
     parts['word/_rels/document.xml.rels']=E.tostring(rels,encoding='UTF-8',xml_declaration=True)
@@ -133,3 +139,4 @@ generate('both',active=('foot','end'),with_link=True)
 generate('emptydest',empty=('end',))
 generate('tracked',tracked=True)
 generate('numbered',active=())
+generate('justified',justified=True)

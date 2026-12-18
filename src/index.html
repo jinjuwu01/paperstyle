@@ -1,107 +1,190 @@
 <!doctype html>
-<html lang="zh-CN" data-lang="both">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f8f8f4">
+<meta name="theme-color" content="#ffffff">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__HASH__'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>纸序 PaperStyle · 论文格式转换 · Manuscript Formatter</title>
-<meta name="description" content="在浏览器本地为研究论文调整 Word 排版，支持 Late Imperial China 与 Modern China 两种投稿格式。">
+<title>PaperStyle: journal formatting for Chinese history manuscripts</title>
+<meta name="description" content="Format a Word manuscript for ten English-language journals in Chinese history. PaperStyle runs in your browser and checks that your text is unchanged before you download.">
 <link rel="icon" href="data:image/svg+xml;base64,__ICON__">
 <style>__CSS__</style>
 </head>
 <body>
-<header><div class="wrap topbar">
-  <a href="./" class="brand" id="home" aria-label="纸序 PaperStyle 工作台">__MARK__<strong>纸序</strong><span>PaperStyle</span></a>
-  <nav aria-label="主导航">
-    <button id="studio" aria-current="page"><span class="pair"><span lang="zh-CN">排版工作台</span><span lang="en">Workspace</span></span></button>
-    <button id="guides"><span class="pair"><span lang="zh-CN">期刊规范</span><span lang="en">Journal guides</span></span></button>
-    <button id="help"><span class="pair"><span lang="zh-CN">使用帮助</span><span lang="en">Help</span></span></button>
-  </nav>
-  <button class="privacy" id="privacy"><i data-i="ShieldCheck"></i><span class="pair"><span lang="zh-CN">文稿仅在本地处理</span><span lang="en">Processed on device</span></span></button>
-  <label class="language"><i data-i="Globe"></i><span id="langShow">中 / EN</span><i data-i="ChevronDown"></i>
-    <select id="language" aria-label="界面语言 / Language">
-      <option value="both">中英对照 · Bilingual</option>
-      <option value="zh">简体中文</option>
-      <option value="en">English</option>
-    </select>
-  </label>
-</div></header>
-<main class="wrap">
-  <div class="intro">
-    <div class="hills" aria-hidden="true"></div>
-    <div class="lead"><h1><span class="pair"><span lang="zh-CN">论文格式转换</span><span lang="en">Manuscript Formatter</span></span></h1>
-    <p><span class="pair"><span lang="zh-CN">按目标期刊要求调整排版，保留论文原文。</span><span lang="en">Format your paper for a journal while preserving the original text.</span></span></p></div>
+<a class="skip" href="#formatter">Skip to the formatter</a>
+<header class="masthead">
+  <div class="wrap bar">
+    <a href="#top" class="brand" id="home" aria-label="PaperStyle, back to top">__MARK__<span>PaperStyle</span></a>
+    <nav aria-label="Sections">
+      <a href="#formatter">Formatter</a>
+      <a href="#journals">Journals</a>
+      <a href="#roadmap">Roadmap</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <a class="local" href="#privacy"><i data-i="ShieldCheck"></i><span>Runs in your browser</span></a>
   </div>
-  <div class="workspace" id="workspace">
-    <section class="sheet controls" aria-label="排版工作台">
-      <div class="row"><h2><span class="number">1</span><span class="pair"><span lang="zh-CN">上传论文</span><span lang="en">Upload manuscript</span></span></h2>
-      <button class="subLink" id="sample"><i data-i="FileText"></i><span class="pair"><span lang="zh-CN">试用示例</span><span lang="en">Try sample</span></span></button></div>
-      <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" id="upload" hidden>
-      <button class="drop" id="drop">
-        <span class="upArt"><i data-i="CloudUpload"></i></span>
-        <span class="dropTitle"><span class="pair"><span lang="zh-CN"><b>点击上传</b> 或将文件拖至此处</span><span lang="en"><b>Choose a file</b> or drag it here</span></span></span>
-        <span class="hint">.docx　·　≤ 20 MB</span>
-      </button>
-      <div id="file" class="file" hidden>
-        <span class="fileIcon"><i data-i="FileCheck2"></i></span>
-        <div><strong id="filename"></strong><span id="meta"></span></div>
-        <button class="icon" id="clear" title="移除文稿" aria-label="移除文稿"><i data-i="X"></i></button>
-      </div>
-      <div id="error" role="alert" hidden></div>
-      <div class="row target"><h2 id="journal-label"><span class="number">2</span><span class="pair"><span lang="zh-CN">选择目标期刊</span><span lang="en">Target journal</span></span></h2>
-      <button class="subLink" id="rules"><span class="pair"><span lang="zh-CN">查看规范</span><span lang="en">Guide</span></span><i data-i="ArrowUpRight"></i></button></div>
-      <div class="journals" role="radiogroup" aria-labelledby="journal-label">
-        <label class="journal"><input type="radio" name="journal" value="lic" checked>
-          <span class="cover red" aria-hidden="true">__LIC__</span>
-          <span class="jcopy"><strong>Late Imperial China</strong><small>Johns Hopkins University Press</small></span>
-          <span class="dot"><i data-i="Check"></i></span>
-        </label>
-        <label class="journal"><input type="radio" name="journal" value="mc">
-          <span class="cover blue" aria-hidden="true">__MC__</span>
-          <span class="jcopy"><strong>Modern China</strong><small>SAGE Publications</small></span>
-          <span class="dot"><i data-i="Check"></i></span>
-        </label>
-      </div>
-      <button class="options" id="options"><i data-i="SlidersHorizontal"></i><span class="pair"><span lang="zh-CN">排版设置</span><span lang="en">Settings</span></span><span id="summary"></span><i data-i="ChevronRight"></i></button>
-      <button class="primary" id="start"><i data-i="WandSparkles"></i><span class="pair"><span lang="zh-CN">开始排版</span><span lang="en">Format manuscript</span></span></button>
-      <div class="safe"><i data-i="ShieldCheck"></i><span class="pair"><span lang="zh-CN">仅调整格式，不修改原文内容</span><span lang="en">Your text stays unchanged</span></span></div>
-      <button id="mobilePreview"><span class="pair"><span lang="zh-CN">查看排版预览</span><span lang="en">View preview</span></span><i data-i="ArrowDown"></i></button>
-    </section>
-    <section class="sheet proof" id="proof" aria-label="排版预览">
-      <div class="tools">
-        <h2><i data-i="BookOpen"></i><span class="pair"><span lang="zh-CN">排版预览</span><span lang="en">Preview</span></span></h2><span class="chip" id="demo"><span class="pair"><span lang="zh-CN">示例文稿</span><span lang="en">Sample</span></span></span>
-        <div class="modes" aria-label="预览模式">
-          <button id="orig" aria-pressed="false"><span class="pair"><span lang="zh-CN">原稿</span><span lang="en">Original</span></span></button>
-          <button id="after" aria-pressed="true"><span class="pair"><span lang="zh-CN">排版后</span><span lang="en">Formatted</span></span></button>
+</header>
+<main id="top">
+  <div class="wrap intro">
+    <h1>Format your manuscript for a Chinese history journal</h1>
+    <p class="lede">Choose a journal and PaperStyle applies the typeface, spacing, margins and notes its editors ask for. Before you download, every character is checked against your original, and the file never leaves your computer.</p>
+  </div>
+
+  <section class="wrap workspace" id="formatter" aria-label="Formatter">
+    <div class="panel controls" id="controls">
+      <div class="step">
+        <div class="stepHead"><h2><span class="num" aria-hidden="true">1</span>Manuscript</h2>
+          <button class="link" id="sample"><i data-i="FileText"></i>Try the sample</button></div>
+        <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" id="upload" hidden>
+        <button class="drop" id="drop">
+          <span class="dropIcon"><i data-i="FileUp"></i></span>
+          <span class="dropTitle"><b>Choose a Word file</b> or drop it here</span>
+          <span class="hint">.docx, up to 20 MB</span>
+        </button>
+        <div id="file" class="file" hidden>
+          <span class="fileIcon"><i data-i="FileCheck2"></i></span>
+          <div><strong id="filename"></strong><span id="meta"></span></div>
+          <button class="icon" id="clear" title="Remove manuscript" aria-label="Remove manuscript"><i data-i="X"></i></button>
         </div>
-        <span class="rule"></span>
-        <button class="icon" id="expand" title="放大预览" aria-label="放大预览"><i data-i="Maximize"></i></button>
+        <div id="error" role="alert" hidden></div>
       </div>
-      <div class="surface" id="surface" tabindex="0" aria-label="可滚动的文稿文字预览">
-        <div class="viewport"><article class="page" id="page" lang="en" aria-label="预览内容"></article></div>
+      <div class="step">
+        <div class="stepHead"><h2 id="journal-label"><span class="num" aria-hidden="true">2</span>Journal</h2>
+          <button class="link" id="rules">Requirements</button></div>
+        <button class="journalPick" id="journalPick" aria-haspopup="dialog">
+          <span class="mono" id="jMono" aria-hidden="true"></span>
+          <span class="jText"><span class="sr">Journal: </span><cite id="jName"></cite><small id="jPub"></small></span>
+          <span class="change">Change</span>
+        </button>
+      </div>
+      <div class="step">
+        <div class="stepHead"><h2><span class="num" aria-hidden="true">3</span>Formatting</h2>
+          <button class="link" id="options"><i data-i="SlidersHorizontal"></i>Adjust</button></div>
+        <p class="summary" id="summary"></p>
+      </div>
+      <div class="go">
+        <button class="checkStatus" id="checkStatus" aria-haspopup="dialog"></button>
+        <button class="primary" id="start"><i data-i="Download"></i>Review and download</button>
+        <p class="safe"><i data-i="ShieldCheck"></i>Only the layout changes. Your words stay as written.</p>
+        <button id="mobilePreview" class="link">See the preview</button>
+      </div>
+    </div>
+
+    <section class="panel proof" id="proof" aria-label="Manuscript preview">
+      <div class="tools">
+        <h2>Preview</h2><span class="chip" id="demo">Sample</span>
+        <div class="modes" role="group" aria-label="Show version">
+          <button id="orig" aria-pressed="false">Original</button>
+          <button id="after" aria-pressed="true">Formatted</button>
+        </div>
+        <button class="icon" id="guides" aria-pressed="true" title="Hide margin guides" aria-label="Margin guides"><i data-i="Ruler"></i></button>
+        <button class="icon" id="expand" title="Expand preview" aria-label="Expand preview"><i data-i="Maximize2"></i></button>
+      </div>
+      <div class="surface" id="surface" tabindex="0" aria-label="Scrollable manuscript preview">
+        <div class="viewport"><article class="page guides" id="page" lang="en" aria-label="Preview text"></article></div>
       </div>
       <div class="tools bottom">
-        <span id="previewNote">文字预览，分页以 Word 为准</span><div id="jump"></div>
+        <span id="previewNote"></span>
+        <div id="jump"></div>
         <div class="zoom">
-          <button id="less" class="icon" title="缩小" aria-label="缩小"><i data-i="Minus"></i></button>
-          <button id="ratio" title="重置缩放">100%</button>
-          <button id="more" class="icon" title="放大" aria-label="放大"><i data-i="Plus"></i></button>
+          <button id="less" class="icon" title="Zoom out" aria-label="Zoom out"><i data-i="Minus"></i></button>
+          <button id="ratio" title="Reset zoom">100%</button>
+          <button id="more" class="icon" title="Zoom in" aria-label="Zoom in"><i data-i="Plus"></i></button>
         </div>
       </div>
     </section>
-  </div>
-  <footer><span>© 2026 纸序 PaperStyle</span><a href="./PaperStyle.html" download="PaperStyle.html" id="offline"><i data-i="Download"></i><span class="pair"><span lang="zh-CN">下载离线版</span><span lang="en">Offline version</span></span></a><button id="about"><span class="pair"><span lang="zh-CN">关于与隐私</span><span lang="en">About & privacy</span></span></button><button id="credits"><span class="pair"><span lang="zh-CN">开源许可</span><span lang="en">Licenses</span></span></button></footer>
+  </section>
+
+  <section class="wrap section" id="journals" aria-labelledby="journals-title">
+    <div class="sectionHead">
+      <h2 id="journals-title">Requirements by journal</h2>
+      <p>PaperStyle supports ten English-language journals in Chinese history and Asian studies. Each preset follows the journal’s published guidelines. Where a journal says nothing about type or spacing, PaperStyle uses 12 pt Times New Roman, double-spaced, and labels it as a default.</p>
+    </div>
+    <div class="tableWrap">
+      <table class="reqs">
+        <caption class="sr">Formatting requirements for each supported journal</caption>
+        <thead><tr><th scope="col">Journal</th><th scope="col">Notes</th><th scope="col">Type and spacing</th><th scope="col">Page</th><th scope="col">Length</th><th scope="col">Citations</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="reqRows"></tbody>
+      </table>
+    </div>
+    <p class="fine" id="checked"></p>
+  </section>
+
+  <section class="wrap section roadmap" id="roadmap" aria-labelledby="roadmap-title">
+    <div class="sectionHead">
+      <h2 id="roadmap-title">What comes next</h2>
+      <p>Formatting is the first of three tools. The next one corrects citations to the journal’s style, and the one after that checks them against publication records.</p>
+    </div>
+    <div class="roadGrid">
+      <ol class="stages">
+        <li class="stage now">
+          <p class="status">Available now</p>
+          <h3>Manuscript formatting</h3>
+          <p>Typeface, size, margins, line spacing, and conversion between footnotes and endnotes. Your text is never altered, and every character is compared with the original before you download.</p>
+        </li>
+        <li class="stage next">
+          <p class="status">In development</p>
+          <h3>Citation correction</h3>
+          <p>Recognizes books, journal articles, chapters and archival documents in your notes and bibliography, then corrects punctuation, italics and abbreviations to match the journal. You approve every change.</p>
+        </li>
+        <li class="stage later">
+          <p class="status">Planned</p>
+          <h3>Citation verification</h3>
+          <p>Checks publication details against DOI and Crossref records, and flags citations that look wrong or incomplete.</p>
+        </li>
+      </ol>
+      <figure class="proofDemo" aria-labelledby="demo-caption">
+        <figcaption id="demo-caption">How citation correction will mark a footnote for <cite>Twentieth-Century China</cite></figcaption>
+        <div class="slip">
+          <p class="marked"><span class="n">1</span>Timothy Brook, <del>“</del><span class="ital">The Confusions of Pleasure: Commerce and Culture in Ming China</span><del>,”</del> <ins>(</ins><del>Berkeley: </del>University of California Press, 1998<del>, pp.</del><ins>),</ins> 45.</p>
+          <ul class="marks">
+            <li><span class="key ital">Title</span><span>A book, so the title is set in italics instead of quotation marks.</span></li>
+            <li><span class="key"><del>Berkeley</del></span><span>The journal leaves out the place of publication.</span></li>
+            <li><span class="key"><ins>( )</ins></span><span>Publication details go in parentheses, and “pp.” is dropped.</span></li>
+          </ul>
+          <p class="result"><span class="n">1</span>Timothy Brook, <i>The Confusions of Pleasure: Commerce and Culture in Ming China</i> (University of California Press, 1998), 45.</p>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap section" id="questions" aria-labelledby="questions-title">
+    <div class="sectionHead"><h2 id="questions-title">Questions</h2></div>
+    <dl class="qa">
+      <div id="privacy"><dt>Does my manuscript leave my computer?</dt>
+        <dd>No. Your browser reads, formats and checks the file in this page’s memory. PaperStyle uploads nothing, stores nothing and runs no analytics. The web host only sees the ordinary request for the page. You can also <a href="./PaperStyle.html" download="PaperStyle.html" class="offlineLink">download the offline version</a> and use it without a connection.</dd></div>
+      <div><dt>How do I know my text wasn’t changed?</dt>
+        <dd>Before the download button appears, PaperStyle opens the formatted copy again and compares it with your original: every piece of text in the body, notes and bibliography, along with note anchors, reference-manager fields, links and bookmarks. If anything differs, the download is blocked. Images, comments and document properties are carried over untouched.</dd></div>
+      <div><dt>Which files work?</dt>
+        <dd>Word .docx files up to 20 MB. Save an older .doc file as .docx first. Encrypted or restricted files, macros, digital signatures and unresolved tracked changes aren’t supported.</dd></div>
+      <div><dt>How does PaperStyle find my bibliography?</dt>
+        <dd>Put a heading such as Bibliography, References or Works Cited in a paragraph of its own, or apply Word’s Bibliography style to the entries. Keep each entry in its own paragraph.</dd></div>
+      <div><dt>What should I still check in Word?</dt>
+        <dd>Page breaks, figures, tables, equations, headers and footers, and fields such as page numbers or reference-manager citations. The preview shows continuous text; Word decides where pages break. Each journal’s checklist lists the requirements PaperStyle can’t apply for you.</dd></div>
+      <div><dt>Is PaperStyle connected to these journals?</dt>
+        <dd>No. It’s an independent tool. Requirements are summarized from each journal’s published guidelines, with a link to the source. Read the current guidelines before you submit.</dd></div>
+    </dl>
+  </section>
 </main>
+<footer class="foot">
+  <div class="wrap footRow">
+    <p>PaperStyle is independent and isn’t affiliated with any journal or publisher.</p>
+    <div class="footLinks">
+      <a href="./PaperStyle.html" download="PaperStyle.html" id="offline"><i data-i="Download"></i>Offline version</a>
+      <button id="credits">Licenses</button>
+      <span>© 2026 PaperStyle</span>
+    </div>
+  </div>
+</footer>
 <dialog id="modal" aria-labelledby="dialogTitle">
-  <div class="dialogHead"><h2 id="dialogTitle"></h2><button class="icon" id="close" aria-label="关闭"><i data-i="X"></i></button></div>
+  <div class="dialogHead"><h2 id="dialogTitle"></h2><button class="icon" id="close" aria-label="Close"><i data-i="X"></i></button></div>
   <div class="body" id="dialogBody"></div>
   <div class="actions" id="actions"></div>
 </dialog>
-<dialog id="large" aria-label="全屏文稿预览"></dialog>
-<div id="busy" hidden role="status"><div class="spin"></div><span><span class="pair"><span lang="zh-CN">正在本地排版并校验文字…</span><span lang="en">Formatting and checking your text locally…</span></span></span></div>
+<dialog id="large" aria-label="Expanded preview"></dialog>
+<div id="busy" hidden role="status"><div class="spin"></div><span>Formatting and checking your text…</span></div>
 <div class="live" id="live" role="status" aria-live="polite"></div>
-<noscript>请启用 JavaScript 后使用本地排版功能。 Enable JavaScript to format documents locally.</noscript>
+<noscript><p class="noscript">PaperStyle formats documents in your browser, so it needs JavaScript. Turn it on and reload the page.</p></noscript>
 <script>__JS__</script>
 </body></html>

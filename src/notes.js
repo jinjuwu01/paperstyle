@@ -17,6 +17,8 @@ const attr = (node, key) => node.getAttributeNS(W, key);
 const nodes = (node, name) => Array.from(node.getElementsByTagNameNS(W, name));
 const regular = node => !attr(node, 'type') || attr(node, 'type') === 'normal';
 const unchanged = (warning = '') => ({ converted: 0, warning });
+export const MIXED = 'This manuscript has both footnotes and endnotes, so they were left where they are. Choose one note type in Word.';
+export const UNSAFE = 'Special markers or links in the notes prevented a safe conversion, so the notes were left where they are. Check the footnotes and endnotes in Word.';
 
 function check(condition) {
   if (!condition) throw new Error('Unsupported note structure');
@@ -211,7 +213,7 @@ export function convertNotes(files, target) {
     }
     const destination = notesOf(to, target);
     if (nodes(doc, target + 'Reference').length || destination.some(regular)) {
-      return unchanged('文稿同时含有脚注和尾注，已保留原位置。请在 Word 中核对并统一注释类型。');
+      return unchanged(MIXED);
     }
     const occupied = new Set(destination.map(n => Number(attr(n, 'id'))));
     const pending = new Set(entries.map(n => attr(n, 'id')));
@@ -243,6 +245,6 @@ export function convertNotes(files, target) {
     Object.assign(files, changes);
     return { converted: entries.length, warning: '' };
   } catch {
-    return unchanged('注释含有特殊标记或链接，无法安全转换。已保留原位置，请在 Word 中检查脚注和尾注。');
+    return unchanged(UNSAFE);
   }
 }

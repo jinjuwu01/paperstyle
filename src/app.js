@@ -1,170 +1,224 @@
-import {createElement,BookOpen,FileText,CloudUpload,ShieldCheck,SlidersHorizontal,ArrowUpRight,Check,ChevronRight,WandSparkles,Maximize,Minus,Plus,X,FileCheck2,ArrowDown,Download,CheckCircle2,Upload,Globe,ChevronDown} from 'lucide'
-import {inspect,transform,UserError} from './engine.js'
-import {info} from './info.js'
-import {englishError} from './errors.js'
+import {createElement,ArrowUpRight,Check,CircleAlert,CircleCheck,Download,FileCheck2,FileText,FileUp,Maximize2,Minimize2,Minus,Plus,Ruler,ShieldCheck,SlidersHorizontal,Upload,X} from 'lucide'
+import {inspect,transform,UserError,PAPER} from './engine.js'
+import {journals,byId,CHECKED,latinFonts,cjkFonts} from './journals.js'
 import sample from './sample.docx'
 import licenses from './licenses.txt'
-const icons={BookOpen,FileText,CloudUpload,ShieldCheck,SlidersHorizontal,ArrowUpRight,Check,ChevronRight,WandSparkles,Maximize,Minus,Plus,X,FileCheck2,ArrowDown,Download,CheckCircle2,Upload,Globe,ChevronDown}
+
+const icons={ArrowUpRight,Check,CircleAlert,CircleCheck,Download,FileCheck2,FileText,FileUp,Maximize2,Minimize2,Minus,Plus,Ruler,ShieldCheck,SlidersHorizontal,Upload,X}
 const $=id=>document.getElementById(id)
 const on=(id,fn)=>$(id).addEventListener('click',fn)
 const icon=name=>createElement(icons[name],{class:'lucide','aria-hidden':'true'})
 const draw=(el=document)=>el.querySelectorAll('[data-i]').forEach(e=>e.replaceWith(icon(e.dataset.i)))
-// Only application copy and numeric counts go into bilingual markup.
-// All text and names originating in the manuscript use textContent.
-const b=(zh,en)=>'<span class="pair"><span lang="zh-CN">'+zh+'</span><span lang="en">'+en+'</span></span>'
-const t=(zh,en)=>$('language').value==='zh'?zh:$('language').value==='en'?en:zh+' / '+en
-const label=(btn,txt,name)=>{btn.innerHTML=txt;if(name)btn.prepend(icon(name))}
-const copy=info(b)
-function uiLanguage(){
-  const lang=$('language').value
-  document.documentElement.dataset.lang=lang
-  document.documentElement.lang=lang==='en'?'en':'zh-CN'
-  document.title='纸序 PaperStyle · '+t('论文格式转换','Manuscript Formatter')
-  $('langShow').textContent={zh:'中文',en:'EN',both:'中 / EN'}[lang]
-  for(const [id,a,z] of [['clear','移除文稿','Remove manuscript'],['expand','放大预览','Expand preview'],['close','关闭','Close'],['less','缩小','Zoom out'],['more','放大','Zoom in'],['ratio','重置缩放','Reset zoom'],['privacy','文稿仅在本地处理','Processed on device']]){
-    $(id).title=t(a,z)
-    if(id!=='ratio')$(id).setAttribute('aria-label',t(a,z))
+// Build DOM with text nodes only. Manuscript text and filenames never pass through innerHTML.
+function h(tag,props={},...kids){
+  const e=document.createElement(tag)
+  for(const [k,v] of Object.entries(props)){
+    if(v==null||v===false)continue
+    if(k==='class')e.className=v
+    else if(k==='text')e.textContent=v
+    else if(k.startsWith('on'))e.addEventListener(k.slice(2),v)
+    else e.setAttribute(k,v===true?'':v)
   }
-  for(const [selector,a,z] of [['#home','纸序工作台','PaperStyle workspace'],['nav','主导航','Navigation'],['.controls','排版工作台','Workspace'],['#proof','排版预览','Manuscript preview'],['.modes','预览模式','Preview mode'],['#surface','文稿文字预览','Scrollable text preview'],['#page','预览内容','Preview text'],['#large','全屏预览','Expanded preview']]){
-    document.querySelector(selector).setAttribute('aria-label',t(a,z))
-  }
+  e.append(...kids.flat().filter(k=>k!=null&&k!==false))
+  return e
 }
-uiLanguage()
-$('language').addEventListener('change',()=>{uiLanguage();showFile();showPreview(false);showSummary()})
+const fmt=n=>Number(n).toLocaleString('en-US')
+const plural=(n,one,many=one+'s')=>fmt(n)+' '+(n===1?one:many)
+const list=items=>items.length<3?items.join(' and '):items.slice(0,-1).join(', ')+' and '+items.at(-1)
+const upper=s=>s.charAt(0).toUpperCase()+s.slice(1)
+const SAMPLE='Sample manuscript.docx'
+const FALLBACK='This document could not be processed safely. Save a new .docx copy in Word and try again.'
+
 draw()
-if(location.protocol==='file:'||location.pathname.endsWith('/PaperStyle.html'))$('offline').hidden=true
-const names={lic:'Late Imperial China',mc:'Modern China'}
-function defaults(j){
-  return {pt:12,spacing:2,font:'Times New Roman',notes:j==='lic'?'footnote':'endnote',page:j==='lic',center:true,hanging:true,newPage:j==='mc'}
-}
-const noteText={footnote:'脚注',endnote:'尾注','':'保留原位置'}
-const lineText={0:'原行距',1:'单倍行距',1.5:'1.5 倍行距',2:'双倍行距'}
-let journal='lic',opts=defaults(journal),source,output,input=null,mode='after',zoom=100,working=false
+if(location.protocol==='file:'||location.pathname.endsWith('/PaperStyle.html'))for(const a of document.querySelectorAll('[download]'))a.hidden=true
+
+const preset=id=>({...byId[id].preset})
+let journal='lic',opts=preset(journal),source,output,input=null,mode='after',zoom=100,working=false
 const demo=inspect(sample)
 source=demo
-const prettySize=n=>n<1024**2?Math.ceil(n/1024)+' KB':(n/1024**2).toFixed(1)+' MB'
-const noteEn={footnote:'Footnotes',endnote:'Endnotes','':'Original notes'}
-const lineEn={0:'Original',1:'Single',1.5:'1.5 lines',2:'Double'}
-function showSummary(){
-  const result=output.warning?'':opts.notes
-  const start=(opts.pt?opts.pt+' pt':'')+(opts.spacing?(opts.pt?' · ':'')+opts.spacing.toFixed(1)+'×':'')
-  $('summary').innerHTML=(start?start+' · ':'')+b(result?noteText[result]:'保留注释',result?noteEn[result]:'As is')
+
+// Plain-language descriptions of settings, shared by the summary, guides and report.
+const spacingText={0:'original line spacing',1:'single-spaced',1.5:'1.5-spaced',2:'double-spaced'}
+const notesText={footnote:'footnotes',endnote:'endnotes','':'notes where they are'}
+function typeText(o){
+  if(o.pt&&o.font)return o.pt+' pt '+o.font
+  if(o.pt)return o.pt+' pt in the original typeface'
+  if(o.font)return o.font+' at the original size'
+  return 'original typeface and size'
 }
-const settingsText=()=>[opts.pt?opts.pt+' pt':'原字号',lineText[opts.spacing]].join(' · ')
+function pageText(o){
+  const paper={letter:'US Letter',a4:'A4'}[o.paper]
+  if(paper&&o.margins)return o.margins+'\u2011inch margins on '+paper
+  if(o.margins)return o.margins+'\u2011inch margins'
+  if(paper)return paper+' with the original margins'
+  return 'original page size and margins'
+}
+function describe(o,warning){
+  const parts=[typeText(o)]
+  if(o.cjk)parts.push('Chinese in '+o.cjk)
+  parts.push(spacingText[o.spacing],warning?'notes left where they are':notesText[o.notes],pageText(o))
+  if(o.ragged)parts.push('not justified')
+  return upper(parts.join(', '))+'.'
+}
+const settingLabels={font:'typeface',cjk:'Chinese typeface',pt:'type size',spacing:'line spacing',notes:'notes',paper:'paper size',margins:'margins',ragged:'justification',newPage:'bibliography page break'}
+function specRows(o,j){
+  const from=k=>j&&j.from.includes(k)
+  const same=k=>!j||o[k]===j.preset[k]
+  const tag=(...keys)=>!j?null:keys.some(k=>!same(k))?['custom','Custom']:keys.some(from)?['journal','Journal']:['default','Default']
+  const rows=[['Typeface',o.font||'Original',tag('font')]]
+  if(o.cjk||j?.preset.cjk)rows.push(['Chinese typeface',o.cjk||'Original',tag('cjk')])
+  rows.push(['Size',o.pt?o.pt+' pt':'Original',tag('pt')],
+    ['Line spacing',upper(spacingText[o.spacing]),tag('spacing')],
+    ['Notes',upper(notesText[o.notes]),tag('notes')],
+    ['Page',upper(pageText(o)),tag('paper','margins')])
+  if(o.ragged||j?.preset.ragged)rows.push(['Alignment',o.ragged?'Left-aligned, not justified':'Original',tag('ragged')])
+  if(o.newPage||j?.preset.newPage)rows.push(['Bibliography',o.newPage?'Starts on a new page':'Runs on',tag('newPage')])
+  return h('dl',{class:'specs'},rows.map(([k,v,t])=>h('div',{},h('dt',{text:k}),h('dd',{},h('span',{text:v}),t&&h('span',{class:'tag '+t[0],text:t[1]})))))
+}
+
+function showJournal(){
+  const j=byId[journal]
+  $('jMono').textContent=j.mono
+  $('jName').textContent=j.name
+  $('jPub').textContent=j.publisher
+  $('journalPick').setAttribute('aria-label','Journal: '+j.name+'. Change journal')
+  $('summary').textContent=describe(opts,output?.warning)
+  renderTable()
+}
 function showError(text=''){
-  $('error').innerHTML=text?b(text,englishError(text)):''
+  $('error').textContent=text
   $('error').hidden=!text
 }
 function showFile(){
   const has=!!input
   $('drop').hidden=has
   $('file').hidden=!has
-  $('sample').innerHTML=has?b('更换文件','Replace'):b('试用示例','Try sample')
-  $('sample').prepend(icon(has?'Upload':'FileText'))
+  $('sample').replaceChildren(icon(has?'Upload':'FileText'),has?'Replace':'Try the sample')
   $('demo').hidden=has&&source!==demo
-  $('filename').textContent=input&&source===demo?t('示例论文.docx','Sample.docx'):input?.name||''
+  $('filename').textContent=input?.name||''
   $('filename').title=$('filename').textContent
   const {feet,ends}=source.preview
-  $('meta').innerHTML=has?prettySize(input.size)+' · '+b('脚注 '+feet+' · 尾注 '+ends,'Footnotes '+feet+' · Endnotes '+ends):''
+  const notes=feet||ends?[feet&&plural(feet,'footnote'),ends&&plural(ends,'endnote')].filter(Boolean).join(', '):'no notes'
+  $('meta').textContent=has?(input.size<1024**2?Math.ceil(input.size/1024)+' KB':(input.size/1024**2).toFixed(1)+' MB')+', '+notes:''
 }
-function paragraph(data){
+
+// Preview
+const safeFont=f=>/^[\p{L}\p{N} .&'-]{1,60}$/u.test(f||'')
+const sansFont=/arial|calibri|helvetica|aptos|segoe|verdana|tahoma|gill|futura|inter|roboto|sans/i
+function family(latin,ea){
+  if(!safeFont(latin)&&!safeFont(ea))return ''
+  const sans=sansFont.test(latin||'')
+  return [safeFont(latin)&&'"'+latin+'"',sans?'Arial, "Liberation Sans"':'"Times New Roman", Tinos, "Liberation Serif"',safeFont(ea)&&'"'+ea+'"','var(--cjk)',sans?'sans-serif':'serif'].filter(Boolean).join(', ')
+}
+const alignCss={center:'center',right:'right',end:'right',both:'justify',distribute:'justify'}
+function paragraph(d){
+  if(d.figure)return h('div',{class:'figure',text:'Image'})
   const p=document.createElement('p')
-  if(data.title)p.classList.add('headline')
-  if(data.head)p.classList.add('heading')
-  if(data.bib||data.bibHead)p.classList.add('bib')
-  if(data.hanging)p.classList.add('hanging')
-  if(data.page)p.classList.add('forced')
-  if(['center','right','left','both'].includes(data.align))p.style.textAlign=data.align==='both'?'justify':data.align
-  if(data.title&&!data.align)p.style.textAlign='left'
-  p.style.lineHeight=data.spacing
-  for(const r of data.runs){
+  const size=d.size||12
+  const em=v=>+(v/size).toFixed(4)+'em'
+  p.style.fontSize=+(size/12).toFixed(4)+'em'
+  p.style.lineHeight=String(+(d.spacing*1.15).toFixed(3))
+  if(d.before)p.style.paddingTop=em(d.before)
+  if(d.after)p.style.paddingBottom=em(d.after)
+  if(d.left)p.style.paddingLeft=em(d.left)
+  if(d.right)p.style.paddingRight=em(d.right)
+  if(d.first-d.hang)p.style.textIndent=em(d.first-d.hang)
+  if(alignCss[d.align])p.style.textAlign=alignCss[d.align]
+  if(d.cell)p.classList.add('cell')
+  if(d.empty)p.classList.add('empty')
+  if(d.bib)p.classList.add('bib')
+  for(const r of d.runs){
     const el=document.createElement(r.sup?'sup':'span')
     el.textContent=r.t
-    if(r.bold)el.style.fontWeight=700
+    if(!r.sup&&r.pt&&r.pt!==size)el.style.fontSize=em(r.pt)
+    if(r.bold)el.style.fontWeight='700'
     if(r.italic)el.style.fontStyle='italic'
-    if(!r.sup&&r.pt)el.style.fontSize=Math.min(2.5,Math.max(.6,r.pt/12))+'em'
-    if(r.font&&/^[\w -]{1,56}$/.test(r.font))el.style.fontFamily='"'+r.font+'", '+(/Arial|Calibri|Helvetica|Aptos/i.test(r.font)?'Arial,sans-serif':'"Times New Roman",serif')
+    const fam=!r.sup&&family(r.font,r.ea)
+    if(fam)el.style.fontFamily=fam
     p.append(el)
   }
   return p
 }
+const near=(a,b)=>Math.abs(a-b)<4
+function paperName(g){
+  const [w,hh]=[g.w,g.h].sort((a,b)=>a-b)
+  for(const [name,[pw,ph]] of [['US Letter',PAPER.letter],['A4',PAPER.a4]])if(near(w,pw)&&near(hh,ph))return name
+  return fmt(+(g.w/1440).toFixed(2))+' × '+fmt(+(g.h/1440).toFixed(2))+' in'
+}
+const inches=tw=>+(tw/1440).toFixed(2)+' in'
 function showPreview(reset=true){
   const data=mode==='orig'?source.preview:output.preview
   for(const key of ['orig','after'])$(key).setAttribute('aria-pressed',String(mode===key))
+  const page=$('page'),g=data.page
+  for(const [k,v] of Object.entries({'--tw':g.w,'--th':g.h,'--ml':g.left,'--mr':g.right,'--mt':g.top}))page.style.setProperty(k,v)
   const frag=document.createDocumentFragment()
-  for(const p of data.body)frag.append(paragraph(p))
+  frag.append(h('div',{class:'dims','aria-hidden':'true'},
+    h('span',{class:'dim dim-top',text:inches(g.top)}),
+    h('span',{class:'dim dim-left',text:inches(g.left)}),
+    h('span',{class:'dim dim-paper',text:paperName(g)})))
+  for(const p of data.body){
+    if(p.page)frag.append(h('div',{class:'pagebreak','aria-hidden':'true'},h('span',{text:'New page'})))
+    frag.append(paragraph(p))
+  }
   for(const kind of ['footnote','endnote']){
     if(!data[kind].length)continue
-    const block=document.createElement('section')
-    block.className='notes '+kind
-    block.setAttribute('aria-label',t(noteText[kind],noteEn[kind]))
+    const block=h('section',{class:'notes '+kind,'aria-label':kind==='footnote'?'Footnotes':'Endnotes'},
+      h('span',{class:'annot','aria-hidden':'true',text:kind==='footnote'?'Footnotes, gathered here. Word sets each one at the foot of its page.':'Endnotes, at the end of the document.'}))
     for(const p of data[kind])block.append(paragraph(p))
     frag.append(block)
   }
-  const end=document.createElement('div')
-  end.className='end'
-  end.innerHTML=b((data.cut?'仅展示前 400 段 · ':'')+'脚注 '+data.feet+' · 尾注 '+data.ends+' · 参考文献段落 '+data.references,
-    (data.cut?'First 400 paragraphs · ':'')+'Footnotes '+data.feet+' · Endnotes '+data.ends+' · Reference paragraphs '+data.references)
-  frag.append(end)
-  $('page').replaceChildren(frag)
-  $('previewNote').innerHTML=b((data.cut?'前 400 段':'文字预览')+'，分页以 Word 为准',data.cut?'First 400 paragraphs':'Check pagination in Word')
+  page.replaceChildren(frag)
+  $('previewNote').textContent=data.cut?'The first 400 paragraphs of each part are shown.':'Continuous text. Word decides where pages break.'
   $('jump').replaceChildren()
-  for(const [kind,txt,n] of [['footnote','脚注',data.feet],['endnote','尾注',data.ends],['bib','参考文献',data.references]]){
-    if(!n)continue
-    const target=$('page').querySelector('.'+kind)
+  for(const [kind,label,n] of [['footnote','Footnotes',data.feet],['endnote','Endnotes',data.ends],['bib','Bibliography',data.references]]){
+    const target=n&&page.querySelector('.'+kind)
     if(!target)continue
-    const btn=document.createElement('button')
-    const en=kind==='bib'?'References':noteEn[kind]
-    label(btn,b(txt+' '+n,en+' '+n),'ArrowDown')
-    btn.title=t('跳转至'+txt,'Jump to '+en.toLowerCase())
+    const btn=h('button',{title:'Jump to '+label.toLowerCase()},label+' ',h('span',{class:'count',text:fmt(n)}))
     btn.onclick=()=>{
-      const vp=$('page').parentElement
-      vp.scrollTo({top:target.getBoundingClientRect().top-vp.getBoundingClientRect().top+vp.scrollTop-28,behavior:'smooth'})
-      target.animate([{backgroundColor:'#d9eddb'}, {backgroundColor:'#d9eddb',offset:.55},{backgroundColor:'transparent'}],{duration:1800})
+      const vp=page.parentElement
+      vp.scrollTo({top:target.getBoundingClientRect().top-vp.getBoundingClientRect().top+vp.scrollTop-32,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+      target.animate?.([{backgroundColor:'#e3edfa'},{backgroundColor:'#e3edfa',offset:.6},{backgroundColor:'transparent'}],{duration:1600})
     }
     $('jump').append(btn)
   }
-  if(reset)$('page').parentNode.scrollTo(0,0)
+  if(reset)page.parentElement.scrollTo(0,0)
 }
+
+// State changes
 function put(src,next,doc,config,j){
   source=src;output=next;input=doc;opts=config;journal=j;mode='after'
-  showSummary()
-  showFile();showPreview();showError()
-  for(const radio of document.querySelectorAll('[name=journal]'))radio.checked=radio.value===journal
-  $('live').textContent=names[journal]+' · '+t('排版预览已更新。','Preview updated.')
+  showJournal();showFile();showPreview();showError();showChecks()
+  $('live').textContent='Preview updated for '+byId[journal].name+'.'
 }
 async function run(operation){
   if(working)return
   working=true
-  $('workspace').inert=true
+  $('formatter').inert=true
   $('busy').hidden=false
   try{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
     await operation()
   }catch(e){
-    showError(e instanceof UserError?e.message:'无法安全处理此文稿。请用 Word 另存为标准 .docx 后重试。')
-    for(const radio of document.querySelectorAll('[name=journal]'))radio.checked=radio.value===journal
+    showError(e instanceof UserError?e.message:FALLBACK)
     $('error').scrollIntoView({block:'nearest'})
   }finally{
     $('busy').hidden=true
     working=false
-    $('workspace').inert=false
+    $('formatter').inert=false
   }
 }
-function change(config,j=journal){
-  return run(()=>put(source,transform(source,config),input,config,j))
-}
-function useDemo(choose=true){
-  put(demo,transform(demo,opts),choose?{name:'示例论文.docx',size:sample.length}:null,opts,journal)
+const change=(config,j=journal)=>run(()=>put(source,transform(source,config),input,config,j))
+const choose=id=>change(preset(id),id)
+function useDemo(chosen=true){
+  put(demo,transform(demo,opts),chosen?{name:SAMPLE,size:sample.length}:null,opts,journal)
   setZoom(100)
 }
-useDemo(false)
 function upload(files){
   if(!files?.length)return
-  if(files.length!==1)return showError('请每次选择一篇论文。')
+  if(files.length!==1)return showError('Choose one manuscript at a time.')
   const file=files[0]
-  if(!/\.docx$/i.test(file.name))return showError('请上传 .docx 文件。旧版 .doc 可先用 Word 另存为 .docx。')
-  if(file.size>20*1024*1024)return showError('文件超过 20 MB，请压缩图片后再试。')
+  if(!/\.docx$/i.test(file.name))return showError('Choose a .docx file. For an older .doc file, use Save As in Word to make a .docx copy first.')
+  if(file.size>20*1024*1024)return showError('This file is larger than 20 MB. Compress the images in Word and try again.')
   run(async()=>{
     const src=inspect(new Uint8Array(await file.arrayBuffer()))
     put(src,transform(src,opts),{name:file.name,size:file.size},opts,journal)
@@ -176,28 +230,33 @@ on('drop',pick)
 $('upload').addEventListener('change',e=>{upload(e.target.files);e.target.value=''})
 on('sample',()=>input?pick():useDemo())
 on('clear',()=>useDemo(false))
-for(const kind of ['dragover','drop'])window.addEventListener(kind,e=>{e.preventDefault()})
+for(const kind of ['dragover','drop'])window.addEventListener(kind,e=>e.preventDefault())
 $('drop').addEventListener('dragover',()=>$('drop').classList.add('over'))
 $('drop').addEventListener('dragleave',e=>{if(!$('drop').contains(e.relatedTarget))$('drop').classList.remove('over')})
 $('drop').addEventListener('drop',e=>{$('drop').classList.remove('over');upload(e.dataTransfer.files)})
-document.querySelectorAll('[name=journal]').forEach(el=>el.addEventListener('change',()=>change(defaults(el.value),el.value)))
 for(const k of ['orig','after'])on(k,()=>{mode=k;showPreview(false)})
+on('guides',()=>{
+  const show=$('guides').getAttribute('aria-pressed')!=='true'
+  $('guides').setAttribute('aria-pressed',String(show))
+  $('guides').title=show?'Hide margin guides':'Show margin guides'
+  $('page').classList.toggle('guides',show)
+})
 function setZoom(v){
-  zoom=Math.min(180,Math.max(70,v));$('page').style.setProperty('--z',zoom/100)
+  zoom=Math.min(180,Math.max(70,v))
+  $('page').style.setProperty('--z',zoom/100)
   $('ratio').textContent=zoom+'%'
   $('less').disabled=zoom===70;$('more').disabled=zoom===180
   const vp=$('page').parentElement
   vp.scrollLeft=(vp.scrollWidth-vp.clientWidth)/2
 }
 on('less',()=>setZoom(zoom-10));on('more',()=>setZoom(zoom+10));on('ratio',()=>setZoom(100))
-const scrollToProof=()=>$('proof').scrollIntoView({behavior:'smooth',block:'center'})
-on('mobilePreview',scrollToProof)
+on('mobilePreview',()=>$('proof').scrollIntoView({behavior:'smooth',block:'start'}))
 function movePreview(into,full){
-  const vp=$('page').parentElement, offset=vp.scrollTop/(vp.scrollHeight||1)
+  const vp=$('page').parentElement,offset=vp.scrollTop/(vp.scrollHeight||1)
   into.append($('proof'))
-  const title=full?t('退出放大预览','Exit expanded preview'):t('放大预览','Expand preview')
+  const title=full?'Close expanded preview':'Expand preview'
   $('expand').title=title;$('expand').setAttribute('aria-label',title)
-  $('expand').replaceChildren(icon(full?'X':'Maximize'))
+  $('expand').replaceChildren(icon(full?'Minimize2':'Maximize2'))
   setZoom(zoom);vp.scrollTop=vp.scrollHeight*offset
   $('expand').focus({preventScroll:true})
 }
@@ -205,125 +264,196 @@ on('expand',()=>{
   if($('large').open)return $('large').close()
   $('large').showModal();movePreview($('large'),true)
 })
-$('large').addEventListener('close',()=>movePreview($('workspace'),false))
-function home(e){e.preventDefault();window.scrollTo({top:0,behavior:'smooth'})}
-on('home',home);on('studio',home)
+$('large').addEventListener('close',()=>movePreview($('formatter'),false))
+
+// Dialogs
 const modal=$('modal')
 const close=()=>modal.close()
 on('close',close)
 for(const d of [modal,$('large')])d.addEventListener('click',e=>{
   if(e.target!==d)return
-  const b=d.getBoundingClientRect()
-  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close()
+  const r=d.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()
 })
-function open(title,content,buttons=[]){
-  $('dialogTitle').innerHTML=title
-  $('dialogBody').innerHTML=content
+function open(title,content,buttons=[],{italic=false}={}){
+  $('dialogTitle').textContent=title
+  $('dialogTitle').classList.toggle('jtitle',italic)
+  $('dialogBody').replaceChildren(...[content].flat(3).filter(k=>k!=null&&k!==false&&k!==''))
   $('dialogBody').scrollTop=0
-  $('actions').replaceChildren()
-  for(const [title,action,style='primary',symbol] of buttons){
-    const b=document.createElement('button')
-    b.className=style;label(b,title,symbol)
-    b.onclick=action
-    $('actions').append(b)
-  }
+  $('actions').replaceChildren(...buttons.map(([label,action,style='primary',symbol])=>{
+    const b=h('button',{class:style,onclick:action},symbol&&icon(symbol),label)
+    return b
+  }))
   draw(modal)
   if(!modal.open)modal.showModal()
 }
+function pickJournal(){
+  const search=h('input',{type:'search',class:'jsearch',placeholder:'Search by title or publisher','aria-label':'Search journals',autocomplete:'off'})
+  const rows=journals.map(j=>h('button',{class:'jrow','aria-pressed':String(j.id===journal),'data-q':(j.name+' '+j.mono+' '+j.publisher).toLowerCase().replace(/’/g,"'"),
+      onclick:()=>{close();if(j.id!==journal)choose(j.id)}},
+    h('span',{class:'mono'+(j.id===journal?' on':''),'aria-hidden':'true',text:j.mono}),
+    h('span',{class:'jText'},h('strong',{text:j.name}),h('small',{text:j.publisher})),
+    h('span',{class:'meta',text:j.table.notes})))
+  const empty=h('p',{class:'muted',hidden:true,text:'No journal matches that search.'})
+  search.addEventListener('input',()=>{
+    const q=search.value.trim().toLowerCase().replace(/’/g,"'")
+    let shown=0
+    for(const r of rows){const match=!q||r.dataset.q.includes(q);r.hidden=!match;shown+=match}
+    empty.hidden=!!shown
+  })
+  search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();rows.find(r=>!r.hidden)?.click()}})
+  open('Choose a journal',[search,h('div',{class:'jlist'},rows),empty])
+  search.focus()
+}
+on('journalPick',pickJournal)
 function options(){
   const conf={...opts}
+  const j=byId[journal]
   const render=()=>{
-    const notice=journal==='lic'?b('期刊要求 12 磅、全文双倍行距、Letter 纸和 1 英寸页边距。西文字体与缩进是工具默认值。','The journal specifies 12 pt, double spacing, Letter paper and one-inch margins. The Latin font and indent are tool defaults.'):b('公开指南要求双倍行距、尾注和参考文献另起页。字号、字体和缩进是工具默认值。请在 Word 中确认尾注分页。','Double-space the article. Start endnotes and references on separate pages. Font, size and indent are tool defaults. Check endnote pagination in Word.')
-    open(b('排版设置','Formatting settings'),'<div class="form"><p class="muted">'+names[journal]+' · '+b('切换期刊会载入该刊默认设置。','Changing journals resets these settings.')+'</p><div id="fields"></div><div class="checks" id="checks"></div><div class="callout">'+notice+'</div></div>',[
-      [b('恢复默认','Reset'),()=>{Object.assign(conf,defaults(journal));render()},'plain'],
-      [b('取消','Cancel'),close,'second'],[b('应用设置','Apply'),()=>{close();change(conf)}]
-    ])
-    for(const [k,name,values] of [
-      ['font',b('西文字体','Latin font'),[['',t('保留原字体','Original')],...['Times New Roman','Arial','Calibri','Georgia','Cambria'].map(f=>[f,f])]],
-      ['pt',b('字号','Font size'),[[0,t('保留原字号','Original')],...[10,10.5,11,12,13,14,16].map(v=>[v,v+' pt'])]],
-      ['spacing',b('行距','Line spacing'),[0,1,1.5,2].map(v=>[v,t(lineText[v],lineEn[v])])],
-      ['notes',b('注释位置','Notes'),[['',t('原位置','Original')],['footnote',t('脚注','Footnotes')],['endnote',t('尾注','Endnotes')]]]
-    ]){
-      const lab=document.createElement('label'),select=document.createElement('select')
-      for(const [v,txt] of values)select.add(new Option(txt,String(v)))
+    const tags={}
+    const tagFor=(...keys)=>keys.some(k=>conf[k]!==j.preset[k])?['custom','Custom']:keys.some(k=>j.from.includes(k))?['journal','Journal']:['default','Default']
+    const refresh=()=>{for(const [k,el] of Object.entries(tags)){const [c,t]=tagFor(k);el.className='tag '+c;el.textContent=t}}
+    const fields=[
+      ['font','Typeface',[['','Keep original'],...latinFonts.map(f=>[f,f])]],
+      ['cjk','Chinese typeface',[['','Keep original'],...cjkFonts.map(f=>[f,f])]],
+      ['pt','Size',[[0,'Keep original'],...[10,10.5,11,12,13,14].map(v=>[v,v+' pt'])]],
+      ['spacing','Line spacing',[[0,'Keep original'],[1,'Single'],[1.5,'1.5 lines'],[2,'Double']]],
+      ['notes','Notes',[['','Keep where they are'],['footnote','Footnotes'],['endnote','Endnotes']]],
+      ['paper','Paper size',[['','Keep original'],['letter','US Letter'],['a4','A4']]],
+      ['margins','Margins',[[0,'Keep original'],[1,'1 inch on all sides']]]
+    ]
+    const rows=fields.map(([k,label,values])=>{
+      const select=h('select',{id:'opt-'+k})
+      for(const [v,t] of values)select.add(new Option(t,String(v)))
       select.value=String(conf[k])
-      select.onchange=()=>{conf[k]=values[select.selectedIndex][0]}
-      lab.innerHTML=name;lab.append(select);$('fields').append(lab)
-    }
-    for(const [k,name] of [['page',b('使用 Letter 纸，四边 1 英寸页边距','Use Letter paper with one-inch margins')],['center',b('居中显示带“标题”样式的论文题目','Center paragraphs with the Word Title style')],['hanging',b('参考文献悬挂缩进 0.5 英寸','Apply a half-inch hanging indent to references')],['newPage',b('参考文献标题另起一页','Start the references section on a new page')]]){
-      const lab=document.createElement('label'),check=document.createElement('input')
-      check.type='checkbox';check.checked=conf[k];check.onchange=()=>{conf[k]=check.checked}
-      lab.innerHTML=name;lab.prepend(check);$('checks').append(lab)
-    }
+      select.onchange=()=>{conf[k]=values[select.selectedIndex][0];refresh()}
+      tags[k]=h('span',{class:'tag'})
+      return h('div',{class:'row'},h('label',{for:'opt-'+k,text:label}),tags[k],select)
+    })
+    const checks=[['ragged','Remove justification and align text left'],['center','Center paragraphs that use the Title style'],['hanging','Hanging indent for bibliography entries'],['newPage','Start the bibliography on a new page']].map(([k,label])=>{
+      const box=h('input',{type:'checkbox',id:'opt-'+k})
+      box.checked=conf[k]
+      box.onchange=()=>{conf[k]=box.checked;refresh()}
+      tags[k]=h('span',{class:'tag'})
+      return h('label',{class:'check',for:'opt-'+k},box,h('span',{text:label}),tags[k])
+    })
+    refresh()
+    open('Formatting settings',h('div',{class:'form'},
+      h('p',{class:'muted'},'Settings start from the requirements of ',h('cite',{text:j.name}),'. Choosing another journal resets them.'),
+      h('div',{class:'legend'},h('span',{},h('span',{class:'tag journal',text:'Journal'}),'required by the journal'),h('span',{},h('span',{class:'tag default',text:'Default'}),'the journal doesn’t say'),h('span',{},h('span',{class:'tag custom',text:'Custom'}),'changed by you')),
+      rows,h('div',{class:'checks'},checks)),[
+      ['Restore journal settings',()=>{Object.assign(conf,preset(journal));render()},'plain'],
+      ['Cancel',close,'second'],['Apply',()=>{close();change({...conf})}]
+    ])
   }
   render()
 }
 on('options',options)
-const back=b('返回工作台','Back to workspace')
-function guide(j){
-  const selected=j===journal
-  open(b('期刊规范','Journal guides'),'<div class="guideTabs"><button id="licTab" aria-pressed="'+(j==='lic')+'">Late Imperial China</button><button id="mcTab" aria-pressed="'+(j==='mc')+'">Modern China</button></div>'+copy[j]+
-    '<p class="muted" style="margin-top:12px">'+b('独立试用工具，未获期刊背书。请以最新官方指南为准。','This independent tool has no journal endorsement. Check the latest official guidelines.')+'</p>',
-    [[selected?back:b('选用此期刊','Use this journal'),()=>{close();if(!selected)change(defaults(j),j)}]])
-  on('licTab',()=>guide('lic'));on('mcTab',()=>guide('mc'))
+function guide(id){
+  const j=byId[id],selected=id===journal
+  open(j.name,[
+    h('p',{class:'pub',text:j.publisher}),
+    h('h3',{text:'PaperStyle applies'}),specRows(j.preset,j),
+    h('h3',{text:'You still need to'}),h('ul',{class:'todo'},j.todo.map(t=>h('li',{text:t}))),
+    j.file&&h('div',{class:'warning',text:j.file}),
+    h('a',{class:'ext',href:j.url,target:'_blank',rel:'noopener noreferrer'},'Read the journal’s guidelines',icon('ArrowUpRight')),
+    h('p',{class:'muted',style:'margin-top:10px',text:'Checked against the published guidelines in '+CHECKED+'.'})
+  ],[[selected?'Done':'Use this journal',()=>{close();if(!selected)choose(id)}]],{italic:true})
 }
-for(const id of ['rules','guides'])on(id,()=>guide(journal))
-on('help',()=>open(b('使用帮助','Help'),copy.help,[[b('知道了','Got it'),close]]))
-for(const id of ['privacy','about'])on(id,()=>open(b('关于与隐私','About & privacy'),copy.privacy,[[back,close]]))
-on('credits',()=>{open(b('开源许可','Third-party licenses'),'<pre id="notices"></pre>');$('notices').textContent=licenses})
+on('rules',()=>guide(journal))
+
+// Requirements table
+function renderTable(){
+  $('reqRows').replaceChildren(...journals.map(j=>{
+    const cell=(label,text)=>h('td',{'data-label':label,class:/^Not (specified|stated)/.test(text)?'unset':null,text})
+    const current=j.id===journal
+    return h('tr',{class:current?'current':null},
+      h('th',{scope:'row'},h('cite',{text:j.name}),h('small',{text:j.publisher})),
+      cell('Notes',j.table.notes),cell('Type and spacing',j.table.text),cell('Page',j.table.page),cell('Length',j.table.length),cell('Citations',j.table.citations),
+      h('td',{class:'act'},
+        current?h('span',{class:'selected'},icon('Check'),'Selected'):h('button',{onclick:()=>{choose(j.id);$('formatter').scrollIntoView({behavior:'smooth'})},'aria-label':'Use '+j.name},'Use'),
+        h('a',{href:j.url,target:'_blank',rel:'noopener noreferrer','aria-label':j.name+' guidelines (opens in a new tab)'},'Guidelines',icon('ArrowUpRight'))))
+  }))
+}
+$('checked').textContent='Checked against each journal’s published guidelines in '+CHECKED+'. Journals revise their instructions, so read the current version before you submit.'
+
+on('credits',()=>open('Third-party licenses',h('pre',{text:licenses})))
+
+// Review and download
 function download(){
   const blob=new Blob([output.bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})
-  const link=document.createElement('a')
-  link.href=URL.createObjectURL(blob)
-  const base=source===demo&&$('language').value!=='zh'?'Sample':input.name.replace(/\.docx$/i,'')
-  link.download=base+' - '+names[journal]+'.docx'
+  const link=h('a',{href:URL.createObjectURL(blob),download:input.name.replace(/\.docx$/i,'')+' - '+byId[journal].name+'.docx'})
   document.body.append(link);link.click();link.remove()
   setTimeout(()=>URL.revokeObjectURL(link.href),60000)
   $('saved').hidden=false
 }
+// Journal-specific checks on the formatted manuscript. Each check reports a
+// short label for the panel and, when it fails, what to do about it.
+function checks(){
+  const j=byId[journal],d=output.preview,m=source.meta,c=j.checks,out=[]
+  const add=(ok,label,detail)=>out.push({ok:!!ok,label,detail})
+  if(output.warning)add(false,'Notes left where they are',output.warning)
+  else if(opts.notes==='footnote')add(!d.ends,'Notes are footnotes','Endnotes remain in the file. '+j.name+' uses footnotes.')
+  else if(opts.notes==='endnote')add(!d.feet,'Notes are endnotes','Footnotes remain in the file. '+j.name+' uses endnotes.')
+  if(j.bibliography==='required')add(d.references,'Bibliography found','No bibliography was found, and '+j.name+' requires one. If yours is there, put its heading in a paragraph of its own.')
+  if(j.bibliography==='references')add(d.references,'Reference list found','No reference list was found. If yours is there, put its heading in a paragraph of its own.')
+  if(j.bibliography==='none')add(!d.references,'No bibliography',j.name+' doesn’t use a bibliography. Remove the '+plural(d.references,'entry','entries')+' or check with the editors.')
+  if(j.words){
+    const over=j.words.max&&d.words>j.words.max,under=j.words.min&&d.words<j.words.min
+    add(!over&&!under,'About '+fmt(d.words)+' words',over?'About '+fmt(d.words)+' words, over the '+fmt(j.words.max)+'-word limit ('+j.words.label+').':'About '+fmt(d.words)+' words, under the '+fmt(j.words.min)+'-word minimum ('+j.words.label+').')
+  }
+  if(j.noteShare&&d.words)add(d.noteWords/d.words<=j.noteShare,'Notes within '+Math.round(100*j.noteShare)+'% of the words','Notes make up '+Math.round(100*d.noteWords/d.words)+'% of the words. '+j.name+' allows '+Math.round(100*j.noteShare)+'% at most.')
+  if(c.noHanNotes)add(!d.hanNotes,'No characters in the notes','Chinese characters appear in the notes. '+j.name+' keeps them in the main text.')
+  if(c.noHanBib)add(!d.hanBib,'No characters in the bibliography','Chinese characters appear in the bibliography. '+j.name+' keeps them in the main text.')
+  const notes=n=>plural(n,'note')+(n===1?' uses ':' use ')
+  if(c.noIbid)add(!d.flags.ibid&&!d.flags.opcit,'No ibid. or op. cit.',notes(Math.max(d.flags.ibid,d.flags.opcit))+'ibid. or op. cit. '+c.noIbid)
+  if(c.noPp)add(!d.flags.pp,'No p. or pp. in the notes',notes(d.flags.pp)+'p. or pp. before page numbers. '+c.noPp)
+  if(c.pageNumbers)add(m.pageNumbers,'Page numbers present','No page numbers were found. Add them in Word with Insert > Page Number.')
+  if(c.separateFigures)add(!d.objects,'No embedded tables or figures','The manuscript contains '+plural(d.objects,'table or figure','tables or figures')+'. '+j.name+' asks for them as separate files.')
+  if(c.blind)add(!m.author,'No author name in file properties','The file’s properties include an author name. Remove it with Word’s Document Inspector before you submit.')
+  if(c.blind)add(!m.comments,'No comments','The file contains '+plural(m.comments,'comment')+'. Delete them before you submit.')
+  const changed=j.from.filter(k=>opts[k]!==j.preset[k]).map(k=>settingLabels[k])
+  add(!changed.length,'Settings match the journal','Your settings differ from the journal’s requirements for '+list(changed)+'.')
+  return out
+}
+function showChecks(){
+  const all=checks(),flagged=all.filter(c=>!c.ok).length
+  const btn=$('checkStatus')
+  btn.classList.toggle('flag',!!flagged)
+  btn.replaceChildren(icon(flagged?'CircleAlert':'CircleCheck'),
+    flagged?h('span',{},h('b',{text:plural(flagged,'item')}),' to review'):h('span',{},h('b',{text:'All '+all.length+' checks'}),' passed'),
+    h('span',{class:'more',text:'Details'}))
+  btn.setAttribute('aria-label',(flagged?plural(flagged,'item')+' to review':'All '+all.length+' checks passed')+'. Show details')
+}
+on('checkStatus',()=>report())
 function report(){
-  const d=output.preview
-  const issues=[]
-  const warn=(zh,en)=>issues.push(b(zh,en))
-  if(output.warning)warn(output.warning,englishError(output.warning))
-  if(d.cut)warn('预览仅展示各区域前 400 段，下载副本包含全部段落。','The preview shows the first 400 paragraphs per area. The download includes all paragraphs.')
-  if(!d.references)warn('未识别到参考文献段落。请检查文末标题或 Word 书目样式。','No reference entries detected. Check the heading or the Word Bibliography style.')
-  if(journal==='lic'){
-    if(d.ends&&!output.warning)warn('稿件仍含尾注，请核对期刊的脚注要求。','Endnotes remain. Check the footnote requirement.')
-    if(d.words>15000)warn('估算词数超过 15,000。请在 Word 中计入注释和书目核对。','Estimated count exceeds 15,000 words. Check in Word, including notes and references.')
-    if(d.hasHan)warn('注释或书目中检测到汉字，请核对译名和罗马化写法。','Chinese characters were found in notes or references. Check translations and romanization.')
-    if(!opts.page||opts.pt!==12||opts.spacing!==2)warn('已自定义设置，请核对 12 磅、双倍行距、Letter 纸和四边 1 英寸页边距。','Check custom settings against 12 pt, double spacing, Letter paper and one-inch margins.')
-    warn('请复核芝加哥第 18 版人文体例、匿名信息和 15,000 词上限。','Check Chicago 18 notes and bibliography style, anonymity and the 15,000-word limit.')
-  }else{
-    if(d.feet&&!output.warning)warn('稿件仍含脚注，请核对期刊的尾注要求。','Footnotes remain. Check the endnote requirement.')
-    if(!opts.newPage||opts.spacing!==2)warn('请确认双倍行距及参考文献另起页。','Confirm double spacing and a separate page for references.')
-    warn('请在 Word 中检查尾注、参考文献、表格和图表是否分别另起页，并按编辑部样式表核对引注。','In Word, check that endnotes, references, tables and charts start on separate pages. Verify citations against the editor’s style sheet.')
-  }
-  if(d.fields)warn('保留了文档中的域。更新页码、目录或文献管理器后，请再次核对显示和格式。','Word fields were preserved. Check formatting again after updating fields or refreshing citations.')
-  if(d.objects&&journal==='lic')warn('存在图表或绘图对象，请在 Word 中检查位置。','Review table and figure placement in Word.')
-  const summaryZh=[opts.font||'保留西文字体',settingsText(),opts.page?'Letter 纸，四边 1 英寸':'保留页面尺寸'].join(' · ')
-  const summaryEn=[opts.font||'Original font',opts.pt?opts.pt+' pt':'Original size',lineEn[opts.spacing]+' spacing',opts.page?'Letter, 1″ margins':'Original page size'].join(' · ')
-  let zh=summaryZh+'。',en=summaryEn+'.'
-  if(output.converted){
-    zh+='已将 '+output.converted+' 条注释转换为'+noteText[opts.notes]+'。'
-    en+=' Converted '+output.converted+(output.converted===1?' note':' notes')+' to '+noteEn[opts.notes].toLowerCase()+'.'
-  }
-  if(opts.hanging&&d.references){
-    zh+='参考文献使用悬挂缩进，自动编号段落除外。'
-    en+=' Hanging indents applied to references except numbered lists.'
-  }
-  const chars=d.chars.toLocaleString(),noteChars=d.noteChars.toLocaleString()
-  const verified=b('正文及书目 '+chars+' 字符，注释 '+noteChars+' 字符，逐项比对一致','Matched '+chars+' characters in the text and references, plus '+noteChars+' in the notes.')
-  const counts=b('脚注 '+d.feet+' 条　尾注 '+d.ends+' 条　参考文献 '+d.references+' 段','Footnotes '+d.feet+'　Endnotes '+d.ends+'　Reference paragraphs '+d.references)
-  const fileWarning=b('官网列明 .doc，下载的是 .docx。请用 Word 另存为 .doc 或向编辑部确认。','The journal requests .doc. This download is a .docx file. Use Save As in Word to create a .doc copy or confirm with the editors.')
-  open(b('排版完成','Formatting complete'),'<div class="success"><i data-i="CheckCircle2"></i><div><strong>'+b('原文校验通过','Text verified')+'</strong><small>'+verified+'</small></div></div><h3>'+names[journal]+'</h3><p>'+b(zh,en)+'</p><p class="muted">'+counts+'</p><h3>'+b('投稿前请复核','Before submission')+'</h3><ul>'+issues.map(what=>'<li>'+what+'</li>').join('')+'</ul>'+(journal==='lic'?'<div class="warning">'+fileWarning+'</div>':'')+'<p class="muted" id="saved" hidden>'+b('已请求下载新副本，请查看浏览器下载列表。','Download requested. Check your browser’s downloads.')+'</p>',
-    [[b('返回修改','Back'),close,'second'],[b('下载 Word 副本','Download Word copy'),download,'primary','Download']])
+  const j=byId[journal],d=output.preview
+  const all=checks(),found=all.filter(c=>!c.ok).map(c=>c.detail),passed=all.filter(c=>c.ok)
+  const applied=[]
+  if(output.converted)applied.push(' Converted '+plural(output.converted,'note')+' to '+notesText[opts.notes]+'.')
+  if(opts.hanging&&d.references)applied.push(' Hanging indents set on the bibliography.')
+  const reminders=[...j.todo]
+  if(d.fields)reminders.push('If you refresh fields in Word, such as page numbers or reference-manager citations, check their formatting again.')
+  if(d.cut)reminders.push('The preview shows the first 400 paragraphs of each part. The download includes everything.')
+  open('Ready to download',[
+    h('div',{class:'success'},icon('CircleCheck'),h('div',{},h('strong',{text:'Text verified'}),
+      h('span',{text:'All '+fmt(d.chars)+' characters in the text and bibliography'+(d.noteChars?', and '+fmt(d.noteChars)+' in the notes,':'')+' match your original.'}))),
+    h('h3',{},'Formatted for ',h('cite',{text:j.name})),
+    h('p',{},describe(opts,output.warning)+applied.join('')),
+    found.length>0&&[h('h3',{text:'Found in your manuscript'}),h('ul',{class:'found'},found.map(t=>h('li',{},icon('CircleAlert'),h('span',{text:t}))))],
+    passed.length>0&&[h('h3',{text:'Passed'}),h('ul',{class:'passed'},passed.map(c=>h('li',{},icon('Check'),h('span',{text:c.label}))))],
+    h('h3',{text:'Before you submit'}),h('ul',{class:'todo'},reminders.map(t=>h('li',{text:t}))),
+    j.file&&h('div',{class:'warning',text:j.file}),
+    h('p',{class:'muted',id:'saved',hidden:true,style:'margin-top:14px',text:'Download started. Check your browser’s downloads.'})
+  ],[['Back',close,'second'],['Download Word file',download,'primary','Download']])
 }
 on('start',()=>{
   if(!input){
-    open(b('选择要排版的文稿','Choose a manuscript'),'<p>'+b('上传 Word 论文，或先用示例稿体验 '+names[journal]+' 的排版效果。','Choose a Word file or use the sample to try the '+names[journal]+' format.')+'</p>',[
-      [b('使用示例','Use sample'),()=>{useDemo();report()},'second','FileText'],[b('上传论文','Choose file'),()=>{close();pick()},'primary','Upload']])
+    open('Choose a manuscript',h('p',{},'Choose a Word file, or try the sample to see the ',h('cite',{text:byId[journal].name}),' format.'),[
+      ['Use the sample',()=>{useDemo();report()},'second','FileText'],['Choose a file',()=>{close();pick()},'primary','Upload']])
     return
   }
   mode='after';showPreview(false);report()
 })
+
+useDemo(false)

@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 108" width="80" height="108">
-<rect width="80" height="108" fill="#152b42"/><rect x="5" width="75" height="108" fill="#254869"/>
-<path d="M7 0V108M11 5H74V102H11Z" fill="none" stroke="#62819e"/>
-<path d="M14 40H71M14 42H71M14 83H71M14 86H71" fill="none" stroke="#b0c3c7"/>
-<g fill="#fff9e5" font-family="Georgia,serif" text-anchor="middle"><text x="42" y="20" font-size="14">Modern</text><text x="42" y="35" font-size="16">China</text></g>
-<g fill="#87a2ae"><path d="M15 49h36v2H15zm0 8h46v1H15zm0 3h51v1H15zm0 3h36v1H15zm0 7h46v1H15zm0 3h51v1H15zm0 3h36v1H15z"/></g>
-<text x="42" y="97" font-family="serif" font-size="6" fill="#ecf7f3" text-anchor="middle">SAGE</text></svg>
