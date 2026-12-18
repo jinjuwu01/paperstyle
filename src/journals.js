@@ -6,10 +6,17 @@ export const CHECKED='December 2026'
 export const latinFonts=['Times New Roman','Garamond','Georgia','Cambria','Arial','Calibri']
 export const cjkFonts=['PMingLiU','MingLiU','SimSun','Songti TC','Songti SC']
 
-const base={font:'Times New Roman',cjk:'',pt:12,spacing:2,notes:'footnote',paper:'',margins:0,ragged:false,center:true,hanging:true,newPage:false}
+// Citation settings: cite turns correction on; shorten uses author and short
+// title after the first full note; ibid replaces ibid. with that short form;
+// place leaves out places of publication for books from 1900 on; han keeps or
+// removes characters ('journal' keeps them except in journal titles);
+// translate flags romanized titles that lack an English translation.
+const base={font:'Times New Roman',cjk:'',pt:12,spacing:2,notes:'footnote',paper:'',margins:0,ragged:false,center:true,hanging:true,newPage:false,
+  cite:true,shorten:true,ibid:true,place:false,han:'keep',translate:false}
 
 // Fields
 //   preset      settings applied when the journal is chosen
+//   citeOff     why citation correction doesn't apply, for journals it can't serve
 //   from        settings the journal itself specifies; the rest are PaperStyle defaults
 //   table       one-line summaries for the comparison table
 //   words       word limits PaperStyle can estimate
@@ -22,7 +29,7 @@ export const journals=[
     publisher:'Institute of History and Philology, Academia Sinica',
     url:'https://www1.ihp.sinica.edu.tw/Publications/AsiaMajor2',
     preset:{...base,margins:1},
-    from:['spacing','margins','notes'],
+    from:['spacing','margins','notes','shorten'],
     table:{notes:'Footnotes',text:'Double-spaced, notes included',page:'Margins of 1 in or more',length:'About 65 pages with notes',citations:'Full first note, then short title; list of abbreviations instead of a bibliography'},
     bibliography:'none',
     checks:{blind:true},
@@ -39,7 +46,7 @@ export const journals=[
     publisher:'Cambridge University Press',
     url:'https://www.cambridge.org/core/journals/early-china/information/author-instructions/preparing-your-materials',
     preset:{...base,cjk:'PMingLiU',ragged:true},
-    from:['font','cjk','pt','spacing','notes','ragged'],
+    from:['font','cjk','pt','spacing','notes','ragged','shorten','han'],
     table:{notes:'Footnotes',text:'Times New Roman 12 pt, double-spaced, not justified',page:'Not specified',length:'About 20–75 pages, 125 at most',citations:'Chicago Manual of Style, notes'},
     bibliography:'optional',
     checks:{blind:true,noPp:'Early China omits p. and pp. in footnotes.'},
@@ -55,8 +62,8 @@ export const journals=[
     id:'hjas',name:'Harvard Journal of Asiatic Studies',mono:'HJAS',
     publisher:'Harvard-Yenching Institute',
     url:'https://hjas.org/submissions/manuscripts',
-    preset:{...base,cjk:'PMingLiU',margins:1,ragged:true},
-    from:['font','cjk','pt','spacing','margins','notes','ragged'],
+    preset:{...base,cjk:'PMingLiU',margins:1,ragged:true,place:true},
+    from:['font','cjk','pt','spacing','margins','notes','ragged','shorten','ibid','place','han'],
     table:{notes:'Footnotes',text:'Times New Roman 12 pt, double-spaced throughout',page:'1 in margins, not justified',length:'10,000–15,000 words with notes',citations:'Chicago 18 notes; no bibliography'},
     words:{min:10000,max:15000,label:'main text and notes'},
     noteShare:.25,
@@ -75,8 +82,9 @@ export const journals=[
     id:'jas',name:'The Journal of Asian Studies',mono:'JAS',
     publisher:'Duke University Press for the Association for Asian Studies',
     url:'https://read.dukeupress.edu/journal-of-asian-studies/pages/Submission_Guidelines',
-    preset:{...base,notes:'endnote',paper:'letter',margins:1},
-    from:['pt','spacing','paper','margins','notes'],
+    preset:{...base,notes:'endnote',paper:'letter',margins:1,cite:false},
+    from:['pt','spacing','paper','margins','notes','cite'],
+    citeOff:'The Journal of Asian Studies uses author-date citations. PaperStyle corrects citations in notes, so it leaves yours as written.',
     table:{notes:'Endnotes',text:'12 pt, double-spaced throughout',page:'US Letter, 1 in margins',length:'8,000–10,000 words with notes and references',citations:'Chicago 17 author-date'},
     words:{min:8000,max:10000,label:'including notes and references'},
     bibliography:'references',
@@ -93,8 +101,8 @@ export const journals=[
     id:'jch',name:'Journal of Chinese History',mono:'JCH',
     publisher:'Cambridge University Press',
     url:'https://www.cambridge.org/core/journals/journal-of-chinese-history/information/author-instructions/preparing-your-materials',
-    preset:{...base},
-    from:['notes'],
+    preset:{...base,han:'journal'},
+    from:['notes','shorten','ibid','place','han'],
     table:{notes:'Footnotes',text:'Not specified',page:'Not specified',length:'Not stated',citations:'Any system at submission; journal style after acceptance'},
     bibliography:'optional',
     file:'Journal of Chinese History asks for DOC or RTF files. PaperStyle saves a .docx file, so use Save As in Word before you submit.',
@@ -112,7 +120,7 @@ export const journals=[
     publisher:'Society for Song, Yuan, and Conquest Dynasties Studies',
     url:'https://www.songyuan.org/Downloads/JSYSStyleSheet.pdf',
     preset:{...base,cjk:'SimSun',margins:1},
-    from:['font','cjk','pt','spacing','margins','notes'],
+    from:['font','cjk','pt','spacing','margins','notes','ibid','han'],
     table:{notes:'Footnotes',text:'Times New Roman 12 pt, double-spaced throughout',page:'1 in margins',length:'Not stated',citations:'Journal style sheet; complete footnotes, no ibid.'},
     bibliography:'optional',
     checks:{blind:true,noIbid:'The style sheet asks you to avoid ibid. and op. cit.'},
@@ -128,8 +136,8 @@ export const journals=[
     id:'lic',name:'Late Imperial China',mono:'LIC',
     publisher:'Johns Hopkins University Press',
     url:'https://qingstudies.press.jhu.edu/authors',
-    preset:{...base,paper:'letter',margins:1},
-    from:['pt','spacing','paper','margins','notes'],
+    preset:{...base,paper:'letter',margins:1,place:true,han:'remove'},
+    from:['pt','spacing','paper','margins','notes','shorten','ibid','place','han'],
     table:{notes:'Footnotes',text:'12 pt, double-spaced throughout',page:'US Letter, 1 in margins',length:'Up to 15,000 words with notes and references',citations:'Chicago 18, notes and bibliography'},
     words:{max:15000,label:'including notes and references'},
     bibliography:'required',
@@ -147,8 +155,9 @@ export const journals=[
     id:'mc',name:'Modern China',mono:'MC',
     publisher:'SAGE Publications',
     url:'https://www.sagepub.com/docs/default-source/msg/mcx.pdf',
-    preset:{...base,notes:'endnote',newPage:true},
+    preset:{...base,notes:'endnote',newPage:true,cite:false},
     from:['spacing','notes','newPage'],
+    citeOff:'Modern China gives authors its style sheet on request, so PaperStyle leaves citations as written.',
     table:{notes:'Endnotes',text:'Double-spaced',page:'Not specified',length:'Not stated',citations:'Style sheet from the editor'},
     bibliography:'references',
     checks:{},
@@ -162,8 +171,8 @@ export const journals=[
     id:'tp',name:'T’oung Pao',mono:'TP',
     publisher:'Brill',
     url:'https://brill.com/fileasset/downloads_products/Author_Instructions/TPAO.pdf',
-    preset:{...base,cjk:'SimSun',margins:1,ragged:true},
-    from:['font','cjk','pt','spacing','margins','notes','ragged'],
+    preset:{...base,cjk:'SimSun',margins:1,ragged:true,ibid:false},
+    from:['font','cjk','pt','spacing','margins','notes','ragged','shorten','ibid','han'],
     table:{notes:'Footnotes',text:'Times New Roman 12 pt, double-spaced; notes may be single',page:'1 in margins, not justified',length:'Not stated',citations:'Full first note, then short title; no bibliography'},
     bibliography:'none',
     checks:{},
@@ -179,8 +188,8 @@ export const journals=[
     id:'tcc',name:'Twentieth-Century China',mono:'TCC',
     publisher:'Johns Hopkins University Press',
     url:'https://www.press.jhu.edu/journals/twentieth-century-china/author-guidelines',
-    preset:{...base},
-    from:['font','pt','spacing','notes'],
+    preset:{...base,place:true,han:'remove',translate:true},
+    from:['font','pt','spacing','notes','shorten','ibid','place','han','translate'],
     table:{notes:'Footnotes',text:'Times New Roman 12 pt, double-spaced throughout',page:'Not specified',length:'Up to 10,000 words with footnotes',citations:'Chicago 18 notes, without places of publication'},
     words:{max:10000,label:'including footnotes; the abstract and captions also count'},
     bibliography:'optional',

@@ -91,6 +91,7 @@ h1{font:600 44px/1.1 var(--serif);letter-spacing:-.018em;color:var(--ink);text-w
 .jText small{font-size:13.5px;line-height:1.35;color:var(--ink3)}
 .journalPick .change{font-size:14px;font-weight:600;color:var(--cobalt);align-self:center}
 .summary{font-size:15.5px;line-height:1.55;color:var(--ink2)}
+.summary .citeLine{display:block;margin-top:6px}
 .go{margin-top:auto;padding-top:20px}
 .checkStatus{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:12px;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:#fafbfd;text-align:left;font-size:15px;color:var(--ink2)}
 .checkStatus:hover{border-color:var(--cobalt);background:var(--cobalt-wash)}
@@ -133,6 +134,10 @@ h1{font:600 44px/1.1 var(--serif);letter-spacing:-.018em;color:var(--ink);text-w
 #ratio{min-width:52px;justify-content:center;padding:6px;border-radius:6px;font-size:14px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
 #ratio:hover{background:var(--cobalt-wash)}
 
+/* Tracked citation changes, drawn as Word draws them, in the cinnabar used for marks on the text. */
+.page .ins{color:var(--cinnabar);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.page .del{color:var(--cinnabar);text-decoration:line-through;text-decoration-thickness:1px}
+.page .fmt{text-decoration:underline dotted var(--cinnabar);text-decoration-thickness:1px;text-underline-offset:2px}
 /* The manuscript page, drawn to scale from the document's page size and margins.
    --tw/--th: page width and height in twips; --ml/--mr/--mt: margins in twips. */
 .page{--z:1;--tw:12240;--th:15840;--ml:1440;--mr:1440;--mt:1440;
@@ -202,6 +207,7 @@ h1{font:600 44px/1.1 var(--serif);letter-spacing:-.018em;color:var(--ink);text-w
 .stage:last-child::before{display:none}
 .stage::after{content:"";position:absolute;left:0;top:5px;width:16px;height:16px;border-radius:50%;box-sizing:border-box;border:2px solid var(--rule2);background:var(--desk)}
 .stage.now::after{background:var(--cobalt);border-color:var(--cobalt)}
+.stage.now:has(+.now)::before{border-color:var(--cobalt)}
 .stage.next::after{border-color:var(--cobalt);background:#fff;box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 8px var(--cobalt-wash)}
 .status{font-size:14px;font-weight:650;color:var(--ink3)}
 .now .status{color:var(--cobalt)}
@@ -293,6 +299,13 @@ dialog[open]{display:flex;flex-direction:column}
 .form .checks{margin-top:12px;padding-top:12px;border-top:1px solid var(--rule);display:grid;gap:4px}
 .form .check{display:grid;grid-template-columns:20px 1fr auto;gap:10px;align-items:center;padding:5px 0;font-weight:400;color:var(--ink)}
 .form .check input{width:17px;height:17px;margin:0}
+.form .check input:disabled+span{color:var(--ink3)}
+.body h3.formHead{margin:20px 0 0}
+.form .cites{border-top:0;margin-top:6px;padding-top:0}
+.form .cites .sub{display:grid;gap:4px;padding-left:30px;transition:opacity .15s}
+.form .cites .sub.off{opacity:.55}
+.form .cites .sub .row{grid-template-columns:140px 1fr auto;padding:3px 0}
+.form .cites .sub .row label{font-weight:400}
 .jsearch{width:100%;height:42px;border:1px solid var(--rule2);border-radius:9px;padding:0 12px 0 38px;font-size:16px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23687287' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") 12px 50% no-repeat}
 .jsearch:focus{outline:3px solid #234a9640;border-color:var(--cobalt)}
 .jlist{display:grid;gap:6px;margin-top:14px}
@@ -376,6 +389,8 @@ dialog[open]{display:flex;flex-direction:column}
   .actions .plain{flex-basis:100%;justify-content:flex-start;height:32px}
   .form .row{grid-template-columns:1fr auto;gap:6px 10px}
   .form .row select{grid-column:1/-1;grid-row:2}
+  .form .cites .sub{padding-left:0}
+  .form .cites .sub .row{grid-template-columns:1fr auto}
   .specs>div{grid-template-columns:118px 1fr}
   .jrow .meta{display:none}
 }

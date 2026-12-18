@@ -1,5 +1,7 @@
 import {unzipSync,zipSync} from 'fflate'
 import {convertNotes} from './notes.js'
+import {correctNotes} from './citations.js'
+import {readParagraph,writeParagraph,rejectAll,acceptAll,canonical,plainText} from './revisions.js'
 
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const A='http://schemas.openxmlformats.org/drawingml/2006/main'
@@ -66,11 +68,11 @@ function looseParse(b){
   }catch{return null}
 }
 const serialize=doc=>encoded(new XMLSerializer().serializeToString(doc))
-function parts(files){
+function parts(files,revisions=false){
   const docs=paths.map(p=>files[p]?parse(files[p]):null)
   if(!child(docs[0].documentElement,'body'))fail(messages.bad)
   for(const doc of docs) if(doc){
-    if(['del','ins','moveFrom','moveTo','pPrChange','rPrChange','sectPrChange','delText','tblPrChange'].some(k=>doc.getElementsByTagNameNS(W,k).length))
+    if(!revisions&&['del','ins','moveFrom','moveTo','pPrChange','rPrChange','sectPrChange','delText','tblPrChange'].some(k=>doc.getElementsByTagNameNS(W,k).length))
       fail(messages.tracked)
     if(doc.getElementsByTagNameNS(W,'altChunk').length)fail(messages.altChunk)
   }
@@ -333,12 +335,15 @@ function extract(docs,styles){
         const get=k=>find(rsrc,k)
         const on=k=>!!get(k)&&!['0','false','off'].includes(attr(get(k)))
         if(on('vanish'))continue
-        const data={bold:on('b'),italic:on('i'),sup:attr(get('vertAlign'))==='superscript',font:fontOf(rsrc,'ascii',styles.theme),ea:fontOf(rsrc,'eastAsia',styles.theme),pt:Number(attr(get('sz')))/2||10}
+        const rev=r.parentElement?.localName
+        const data={bold:on('b'),italic:on('i'),sup:attr(get('vertAlign'))==='superscript',font:fontOf(rsrc,'ascii',styles.theme),ea:fontOf(rsrc,'eastAsia',styles.theme),pt:Number(attr(get('sz')))/2||10,ins:rev==='ins',del:rev==='del',fmt:!!child(rp,'rPrChange')}
         for(const n of r.children){
           if(n.namespaceURI!==W)continue
           if(['footnoteReference','endnoteReference'].includes(n.localName)){
             const group=sequence[n.localName.replace('Reference','')]
             runs.push({t:String(group.get(attr(n,'id'))||''),sup:true})
+          }else if(n.localName==='delText'){
+            runs.push({...data,t:n.textContent})
           }else if(['t','br','cr','tab'].includes(n.localName)){
             runs.push({...data,t:n.localName==='t'?n.textContent:n.localName==='tab'?'\t':'\n'})
           }
@@ -378,6 +383,84 @@ function extract(docs,styles){
     fields:nodes(docs[0],'fldChar').length+nodes(docs[0],'fldSimple').length}
 }
 
+// Reference managers regenerate their citations, so PaperStyle leaves those notes alone.
+const MANAGED=/ADDIN\s+(?:ZOTERO|EN\.CITE|CSL_CITATION|Mendeley|PAPERS2|CITAVI|NE\.)/i
+function managedNote(note){
+  return nodes(note,'instrText').some(e=>MANAGED.test(e.textContent))||nodes(note,'fldSimple').some(e=>MANAGED.test(attr(e,'instr')||''))||
+    nodes(note,'tag').some(e=>/zotero|citation|mendeley|csl/i.test(attr(e)||''))
+}
+function citations(docs,styles,opts){
+  // Footnotes and endnotes are separate sequences: ibid. and short forms refer
+  // back within the same sequence, in the order the references appear.
+  const groups={footnote:[],endnote:[]},seen=new Set()
+  const byId={footnote:new Map(ordinaryNotes(docs[1]).map(n=>[attr(n,'id'),n])),endnote:new Map(ordinaryNotes(docs[2]).map(n=>[attr(n,'id'),n]))}
+  for(const ref of docs[0].getElementsByTagNameNS(W,'*')){
+    if(ref.localName!=='footnoteReference'&&ref.localName!=='endnoteReference')continue
+    const kind=ref.localName.replace('Reference','')
+    const note=byId[kind].get(attr(ref,'id'))
+    if(note&&!seen.has(note)){seen.add(note);groups[kind].push(note)}
+  }
+  const italicOf=run=>{
+    const rp=child(run,'rPr')
+    let p=run.parentElement
+    while(p&&p.localName!=='p')p=p.parentElement
+    const pid=attr(child(child(p,'pPr'),'pStyle'))||styles.defaultPara
+    const e=find([rp,...chain(styles,attr(child(rp,'rStyle'))).map(s=>s.r),...chain(styles,pid).map(s=>s.r),styles.defaults.r],'i')
+    return !!e&&!['0','false','off'].includes(attr(e))
+  }
+  const style={place:opts.place?'omit':'keep',ibid:opts.ibid?'replace':'keep',han:opts.han||'keep',shorten:opts.shorten!==false,translate:!!opts.translate}
+  let id=0
+  for(const doc of docs)if(doc)for(const e of doc.getElementsByTagNameNS(W,'*')){const v=Number(attr(e,'id'));if(Number.isFinite(v)&&v>id)id=v}
+  const date=new Date().toISOString().replace(/\.\d{3}Z$/,'Z')
+  const ctx={mark:()=>({id:++id,author:'PaperStyle',date})}
+  // Edited notes are recorded by position: note order survives serialization
+  // and note conversion, while footnote and endnote IDs can coincide.
+  const all=docs.slice(1).flatMap(ordinaryNotes)
+  const edited=new Map()
+  const out={reformatted:0,shortened:0,ibid:0,opcit:0,unrecognized:[],shortFirst:[],translation:[],ibidUnresolved:[],changes:0,notes:0,edited,managed:[],skipped:[]}
+  for(const [kind,order] of Object.entries(groups)){
+    if(!order.length)continue
+    const label=k=>({kind,n:k})
+    const models=order.map((note,k)=>{
+      const ps=paragraphsOf(note)
+      if(managedNote(note)){out.managed.push(label(k+1));return ps.map(p=>({p,model:null}))}
+      const list=ps.map(p=>({p,model:readParagraph(p,italicOf)}))
+      if(list.some(x=>!x.model&&nodes(x.p,'t').some(t=>t.textContent.trim())))out.skipped.push(label(k+1))
+      return list
+    })
+    const result=correctNotes(models.map(ps=>({paragraphs:ps.map(x=>x.model&&{text:x.model.text,italic:x.model.italic})})),style)
+    result.notes.forEach((r,k)=>r.paragraphs.forEach((target,j)=>{
+      if(!target)return
+      const {p,model}=models[k][j]
+      const n=writeParagraph(p,model,target,ctx)
+      if(!n)return
+      out.changes+=n
+      const at=all.indexOf(order[k])
+      if(!edited.has(at))edited.set(at,{paragraphs:new Map()})
+      edited.get(at).paragraphs.set(paragraphsOf(order[k]).indexOf(p),target.map(s=>s.t).join(''))
+    }))
+    const rep=result.report
+    for(const key of ['reformatted','shortened','ibid','opcit'])out[key]+=rep[key]
+    for(const key of ['unrecognized','shortFirst','translation','ibidUnresolved'])out[key].push(...rep[key].map(label))
+  }
+  out.notes=edited.size
+  return out
+}
+const paragraphsOf=note=>[...note.children].filter(c=>c.namespaceURI===W&&c.localName==='p')
+// A fingerprint in which edited paragraphs are compared by their text and run
+// formatting rather than by run structure, which tracked changes must split.
+// Everything else is compared exactly as in fingerprint().
+function mixedFingerprint(docs,edited){
+  const notes=docs.slice(1).flatMap(ordinaryNotes).map((n,k)=>{
+    const e=edited.get(k)
+    if(!e)return [attr(n,'id'),signature(n)]
+    return [attr(n,'id'),[...n.children].map(c=>{
+      const j=paragraphsOf(n).indexOf(c)
+      return e.paragraphs.has(j)?'P'+canonical(c):c.localName+signature(c)
+    })]
+  })
+  return signature(docs[0])+JSON.stringify(notes)
+}
 export function transform(source,opts){
   const files=Object.assign(Object.create(null),source.files)
   const result=opts.notes?convertNotes(files,opts.notes):{converted:0,warning:''}
@@ -385,15 +468,27 @@ export function transform(source,opts){
   docs.forEach((doc,i)=>{
     if(!doc||i&&!ordinaryNotes(doc).length)return
     stylePart(doc,source.styles,opts,i)
-    files[paths[i]]=serialize(doc)
   })
+  const cite=opts.cite?citations(docs,source.styles,opts):null
+  docs.forEach((doc,i)=>{if(doc&&(!i||ordinaryNotes(doc).length))files[paths[i]]=serialize(doc)})
   const bytes=zipSync(files,{level:5})
   const saved=unpack(bytes)
-  const checked=parts(saved)
+  const tracked=!!cite?.changes
+  const checked=parts(saved,tracked)
   const exempt=new Set([...paths,...(result.converted?['word/settings.xml','word/_rels/document.xml.rels','word/_rels/footnotes.xml.rels','word/_rels/endnotes.xml.rels',TYPES]:[])])
-  if(fingerprint(checked)!==source.before||Object.keys(source.files).some(k=>!saved[k]||(!exempt.has(k)&&!same(source.files[k],saved[k]))))
-    fail(messages.mismatch)
+  if(Object.keys(source.files).some(k=>!saved[k]||(!exempt.has(k)&&!same(source.files[k],saved[k]))))fail(messages.mismatch)
+  if(tracked){
+    // Rejecting every tracked change must give back the original text exactly,
+    // and accepting them must give exactly the corrected citations.
+    const rejected=checked.map(d=>d&&rejectAll(d.cloneNode(true)))
+    if(mixedFingerprint(parts(source.files),cite.edited)!==mixedFingerprint(rejected,cite.edited))fail(messages.mismatch)
+    const accepted=checked.map(d=>d&&acceptAll(d.cloneNode(true)))
+    accepted.slice(1).flatMap(ordinaryNotes).forEach((n,k)=>{
+      const want=cite.edited.get(k)
+      if(want)for(const [j,text] of want.paragraphs)if(plainText(paragraphsOf(n)[j])!==text)fail(messages.mismatch)
+    })
+  }else if(fingerprint(checked)!==source.before)fail(messages.mismatch)
   const preview=extract(checked,source.styles)
   if(result.converted&&((opts.notes==='footnote'?preview.feet:preview.ends)!==result.converted))fail(messages.noteCount)
-  return {...result,bytes,preview}
+  return {...result,bytes,preview,cite}
 }

@@ -60,7 +60,26 @@ function describe(o,warning){
   if(o.ragged)parts.push('not justified')
   return upper(parts.join(', '))+'.'
 }
-const settingLabels={font:'typeface',cjk:'Chinese typeface',pt:'type size',spacing:'line spacing',notes:'notes',paper:'paper size',margins:'margins',ragged:'justification',newPage:'bibliography page break'}
+const hanText={keep:'characters kept',remove:'characters removed',journal:'characters kept except in journal titles'}
+const citing=(o,j=byId[journal])=>!j.citeOff&&o.cite
+function citeText(o,j=byId[journal]){
+  if(!citing(o,j))return 'Citations left as written.'
+  const parts=[]
+  if(o.shorten)parts.push('short forms after the first full note')
+  if(o.ibid)parts.push('no ibid.')
+  if(o.place)parts.push('no places of publication')
+  parts.push(hanText[o.han])
+  return 'Citations corrected as tracked changes: '+list(parts)+'.'
+}
+const settingCite={cite:1,shorten:1,ibid:1,place:1,han:1,translate:1}
+const settingLabels={font:'typeface',cjk:'Chinese typeface',pt:'type size',spacing:'line spacing',notes:'notes',paper:'paper size',margins:'margins',ragged:'justification',newPage:'bibliography page break',
+  cite:'citation correction',shorten:'short citations',ibid:'ibid.',place:'places of publication',han:'characters in citations',translate:'title translations'}
+// Note numbers as Word shows them: "note 3", "notes 2 and 5", or "footnote 2 and endnote 1".
+function noteList(items){
+  const kinds=new Set(items.map(x=>x.kind))
+  if(kinds.size===1)return (items.length===1?'note ':'notes ')+list(items.map(x=>fmt(x.n)))
+  return list(items.map(x=>x.kind+' '+fmt(x.n)))
+}
 function specRows(o,j){
   const from=k=>j&&j.from.includes(k)
   const same=k=>!j||o[k]===j.preset[k]
@@ -73,6 +92,13 @@ function specRows(o,j){
     ['Page',upper(pageText(o)),tag('paper','margins')])
   if(o.ragged||j?.preset.ragged)rows.push(['Alignment',o.ragged?'Left-aligned, not justified':'Original',tag('ragged')])
   if(o.newPage||j?.preset.newPage)rows.push(['Bibliography',o.newPage?'Starts on a new page':'Runs on',tag('newPage')])
+  if(!j||j.citeOff||!o.cite)rows.push(['Citations','Left as written',tag('cite')])
+  else rows.push(['Citations','Corrected in the notes as tracked changes',tag('cite')],
+    ['Later citations',o.shorten?'Author and short title':'As written',tag('shorten')],
+    ['Ibid.',o.ibid?'Replaced with a short citation':'Kept for a single work in the previous note',tag('ibid')],
+    ['Place of publication',o.place?'Left out for books from 1900 on':'Kept',tag('place')],
+    ['Characters',{keep:'Kept',remove:'Removed from the notes',journal:'Kept, except for journal titles'}[o.han],tag('han')],
+    ...(o.translate?[['Title translations','Flagged where missing',tag('translate')]]:[]))
   return h('dl',{class:'specs'},rows.map(([k,v,t])=>h('div',{},h('dt',{text:k}),h('dd',{},h('span',{text:v}),t&&h('span',{class:'tag '+t[0],text:t[1]})))))
 }
 
@@ -82,7 +108,9 @@ function showJournal(){
   $('jName').textContent=j.name
   $('jPub').textContent=j.publisher
   $('journalPick').setAttribute('aria-label','Journal: '+j.name+'. Change journal')
-  $('summary').textContent=describe(opts,output?.warning)
+  $('summary').replaceChildren(h('span',{text:describe(opts,output?.warning)}),' ',h('span',{class:'citeLine',text:citeText(opts,j)}))
+  const tracked=output?.cite?.changes
+  $('safe').lastElementChild.textContent=tracked?'Each citation change is tracked in Word.':'Only the layout changes. Your words stay as written.'
   renderTable()
 }
 function showError(text=''){
@@ -133,6 +161,9 @@ function paragraph(d){
     if(!r.sup&&r.pt&&r.pt!==size)el.style.fontSize=em(r.pt)
     if(r.bold)el.style.fontWeight='700'
     if(r.italic)el.style.fontStyle='italic'
+    if(r.ins)el.className='ins'
+    else if(r.del)el.className='del'
+    else if(r.fmt)el.className='fmt'
     const fam=!r.sup&&family(r.font,r.ea)
     if(fam)el.style.fontFamily=fam
     p.append(el)
@@ -168,7 +199,7 @@ function showPreview(reset=true){
     frag.append(block)
   }
   page.replaceChildren(frag)
-  $('previewNote').textContent=data.cut?'The first 400 paragraphs of each part are shown.':'Continuous text. Word decides where pages break.'
+  $('previewNote').textContent=data.cut?'The first 400 paragraphs of each part are shown.':mode==='after'&&output?.cite?.changes?'Citation changes are marked as Word will show them.':'Continuous text. Word decides where pages break.'
   $('jump').replaceChildren()
   for(const [kind,label,n] of [['footnote','Footnotes',data.feet],['endnote','Endnotes',data.ends],['bib','Bibliography',data.references]]){
     const target=n&&page.querySelector('.'+kind)
@@ -337,11 +368,35 @@ function options(){
       tags[k]=h('span',{class:'tag'})
       return h('label',{class:'check',for:'opt-'+k},box,h('span',{text:label}),tags[k])
     })
+    // Citations
+    let citeBlock
+    if(j.citeOff)citeBlock=h('p',{class:'muted',text:j.citeOff})
+    else{
+      const box=(k,label)=>{
+        const input=h('input',{type:'checkbox',id:'opt-'+k})
+        input.checked=conf[k]
+        input.onchange=()=>{conf[k]=input.checked;refresh();sync()}
+        tags[k]=h('span',{class:'tag'})
+        return [input,h('label',{class:'check',for:'opt-'+k},input,h('span',{text:label}),tags[k])]
+      }
+      const [,mainRow]=box('cite','Correct citations in the notes, as tracked changes')
+      const subs=[['shorten','After the first full note, cite a work by author and short title'],['ibid','Replace ibid. with a short citation'],['place','Leave out places of publication for books from 1900 on'],['translate','Flag Chinese titles without an English translation']].map(([k,l])=>box(k,l))
+      const han=h('select',{id:'opt-han'})
+      for(const [v,t] of [['keep','Keep'],['remove','Remove from the notes'],['journal','Keep, except in journal titles']])han.add(new Option(t,v))
+      han.value=conf.han
+      han.onchange=()=>{conf.han=han.value;refresh()}
+      tags.han=h('span',{class:'tag'})
+      const sync=()=>{for(const [input] of subs)input.disabled=!conf.cite;han.disabled=!conf.cite;sub.classList.toggle('off',!conf.cite)}
+      const sub=h('div',{class:'sub'},subs.slice(0,3).map(x=>x[1]),h('div',{class:'row'},h('label',{for:'opt-han',text:'Chinese characters'}),tags.han,han),subs[3][1])
+      citeBlock=[mainRow,sub]
+      queueMicrotask(sync)
+    }
     refresh()
     open('Formatting settings',h('div',{class:'form'},
       h('p',{class:'muted'},'Settings start from the requirements of ',h('cite',{text:j.name}),'. Choosing another journal resets them.'),
       h('div',{class:'legend'},h('span',{},h('span',{class:'tag journal',text:'Journal'}),'required by the journal'),h('span',{},h('span',{class:'tag default',text:'Default'}),'the journal doesn’t say'),h('span',{},h('span',{class:'tag custom',text:'Custom'}),'changed by you')),
-      rows,h('div',{class:'checks'},checks)),[
+      rows,h('div',{class:'checks'},checks),
+      h('h3',{class:'formHead',text:'Citations'}),h('div',{class:'checks cites'},citeBlock)),[
       ['Restore journal settings',()=>{Object.assign(conf,preset(journal));render()},'plain'],
       ['Cancel',close,'second'],['Apply',()=>{close();change({...conf})}]
     ])
@@ -412,7 +467,17 @@ function checks(){
   if(c.separateFigures)add(!d.objects,'No embedded tables or figures','The manuscript contains '+plural(d.objects,'table or figure','tables or figures')+'. '+j.name+' asks for them as separate files.')
   if(c.blind)add(!m.author,'No author name in file properties','The file’s properties include an author name. Remove it with Word’s Document Inspector before you submit.')
   if(c.blind)add(!m.comments,'No comments','The file contains '+plural(m.comments,'comment')+'. Delete them before you submit.')
-  const changed=j.from.filter(k=>opts[k]!==j.preset[k]).map(k=>settingLabels[k])
+  const r=citing(opts,j)&&output.cite
+  if(r){
+    if(r.managed.length)add(false,'Reference-manager citations left alone',upper(noteList(r.managed))+(r.managed.length===1?' comes':' come')+' from a reference manager such as Zotero or EndNote, so PaperStyle left '+(r.managed.length===1?'it':'them')+' as written. Switch the citation style in the reference manager instead.')
+    if(r.skipped.length)add(false,'Some notes left alone',upper(noteList(r.skipped))+(r.skipped.length===1?' contains':' contain')+' links, fields or other special content, so the citations there were left as written.')
+    if(r.unrecognized.length)add(false,'Some citations not recognized','PaperStyle couldn’t read every citation in '+noteList(r.unrecognized)+', so those were left as written. Check them against the journal’s style.')
+    if(r.ibidUnresolved.length)add(false,'Some ibid. left in place','Ibid. in '+noteList(r.ibidUnresolved)+' follows a note that cites several works, or a source PaperStyle can’t shorten, such as an archival document, so it was left as written.')
+    if(r.shortFirst.length)add(false,'Short form before a full citation',upper(noteList(r.shortFirst))+(r.shortFirst.length===1?' gives':' give')+' a short citation for a work that has no full citation earlier. Give full details the first time a work appears.')
+    if(r.translation.length)add(false,'Titles without translations',upper(noteList(r.translation))+(r.translation.length===1?' gives':' give')+' a Chinese title without an English translation. '+j.name+' asks for one in square brackets after the pinyin.')
+    if(!r.managed.length&&!r.skipped.length&&!r.unrecognized.length&&!r.ibidUnresolved.length&&!r.shortFirst.length&&(source.preview.feet||source.preview.ends))add(true,'Citations recognized')
+  }
+  const changed=j.from.filter(k=>opts[k]!==j.preset[k]&&!(k!=='cite'&&!citing(opts,j)&&k in settingCite)).map(k=>settingLabels[k])
   add(!changed.length,'Settings match the journal','Your settings differ from the journal’s requirements for '+list(changed)+'.')
   return out
 }
@@ -435,11 +500,17 @@ function report(){
   const reminders=[...j.todo]
   if(d.fields)reminders.push('If you refresh fields in Word, such as page numbers or reference-manager citations, check their formatting again.')
   if(d.cut)reminders.push('The preview shows the first 400 paragraphs of each part. The download includes everything.')
+  const c=citing(opts,j)&&output.cite,s=source.preview
+  const verified=c?.changes?'All '+fmt(d.chars)+' characters in the text and bibliography match your original. In the notes, rejecting all '+plural(c.changes,'tracked change')+' in Word restores your original exactly.':
+    'All '+fmt(d.chars)+' characters in the text and bibliography'+(d.noteChars?', and '+fmt(d.noteChars)+' in the notes,':'')+' match your original.'
+  const counts=c&&[c.reformatted&&plural(c.reformatted,'citation')+' put in the journal’s form',c.shortened&&plural(c.shortened,'later citation')+' shortened',c.ibid&&plural(c.ibid,'ibid.','ibid.')+' replaced',c.opcit&&plural(c.opcit,'op. cit.','op. cit.')+' replaced'].filter(Boolean)
   open('Ready to download',[
     h('div',{class:'success'},icon('CircleCheck'),h('div',{},h('strong',{text:'Text verified'}),
-      h('span',{text:'All '+fmt(d.chars)+' characters in the text and bibliography'+(d.noteChars?', and '+fmt(d.noteChars)+' in the notes,':'')+' match your original.'}))),
+      h('span',{text:verified}))),
     h('h3',{},'Formatted for ',h('cite',{text:j.name})),
     h('p',{},describe(opts,output.warning)+applied.join('')),
+    c&&(s.feet||s.ends)&&[h('h3',{text:'Citations'}),
+      h('p',{},c.changes?upper(list(counts))+', in '+plural(c.notes,'note')+'. Each change is a tracked change: in Word, open the Review tab to accept or reject them one by one.':'The citations PaperStyle recognized already follow the journal’s style, so the notes are unchanged.')],
     found.length>0&&[h('h3',{text:'Found in your manuscript'}),h('ul',{class:'found'},found.map(t=>h('li',{},icon('CircleAlert'),h('span',{text:t}))))],
     passed.length>0&&[h('h3',{text:'Passed'}),h('ul',{class:'passed'},passed.map(c=>h('li',{},icon('Check'),h('span',{text:c.label}))))],
     h('h3',{text:'Before you submit'}),h('ul',{class:'todo'},reminders.map(t=>h('li',{text:t}))),

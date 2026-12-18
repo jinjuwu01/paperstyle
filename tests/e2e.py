@@ -82,11 +82,32 @@ with sync_playwright() as p:
     expect(loc('dialogBody')).to_contain_text('Text verified')
     expect(loc('dialogBody')).to_contain_text('Late Imperial China')
     shot('report')
+    expect(loc('dialogBody')).to_contain_text('tracked changes in Word restores your original exactly')
+    expect(loc('dialogBody')).to_contain_text('later citation shortened')
     doc,name=save(root.parent/'src/sample.docx','sample')
     assert name=='Sample manuscript - Late Imperial China.docx',name
     assert doc.xpath('//w:sectPr/w:pgSz/@w:w',namespaces=ns)==['12240']
     assert doc.xpath('//w:sectPr/w:pgMar/@w:left',namespaces=ns)==['1440']
     assert len(doc.xpath('//w:ind[@w:hanging="720"]',namespaces=ns))==2
+    with zipfile.ZipFile(out/(device+'-sample.docx')) as z:
+       foot=etree.fromstring(z.read('word/footnotes.xml'))
+    assert foot.xpath('//w:ins[@w:author="PaperStyle"]',namespaces=ns) and foot.xpath('//w:del[@w:author="PaperStyle"]',namespaces=ns)
+    # Citation changes in the preview and settings
+    expect(page.locator('#page .ins').first).to_be_attached()
+    expect(page.locator('#page .del').first).to_be_attached()
+    expect(loc('summary')).to_contain_text('Citations corrected as tracked changes')
+    expect(loc('safe')).to_contain_text('tracked in Word')
+    click('options')
+    expect(page.locator('#opt-cite')).to_be_checked()
+    expect(page.locator('#opt-han')).to_have_value('remove')
+    page.locator('#opt-cite').uncheck()
+    expect(page.locator('#opt-ibid')).to_be_disabled()
+    btn('Apply').click();settle()
+    expect(loc('summary')).to_contain_text('Citations left as written')
+    expect(loc('safe')).to_contain_text('Only the layout changes')
+    expect(page.locator('#page .ins')).to_have_count(0)
+    click('options');btn('Restore journal settings').click();btn('Apply').click();settle()
+    expect(loc('summary')).to_contain_text('Citations corrected')
     click('clear')
     expect(loc('filename')).to_have_text('')
     # Files that can't be used
@@ -100,6 +121,8 @@ with sync_playwright() as p:
     choose('modern')
     expect(loc('jName')).to_have_text('Modern China')
     expect(loc('jump')).to_contain_text('Endnotes')
+    expect(loc('summary')).to_contain_text('Citations left as written')
+    click('options');expect(loc('dialogBody')).to_contain_text('style sheet on request');click('close')
     click('start');expect(loc('dialogBody')).to_contain_text('Converted 1 note to endnotes');shot('converted')
     xml,_=save(doc,'mc')
     assert len(xml.xpath('//w:endnoteReference',namespaces=ns))==1

@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__HASH__'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>PaperStyle: journal formatting for Chinese history manuscripts</title>
-<meta name="description" content="Format a Word manuscript for ten English-language journals in Chinese history. PaperStyle runs in your browser and checks that your text is unchanged before you download.">
+<meta name="description" content="Format a Word manuscript and correct its footnote citations for ten English-language journals in Chinese history. PaperStyle runs in your browser, and every citation change is a tracked change you can reject.">
 <link rel="icon" href="data:image/svg+xml;base64,__ICON__">
 <style>__CSS__</style>
 </head>
@@ -28,7 +28,7 @@
 <main id="top">
   <div class="wrap intro">
     <h1>Format your manuscript for a Chinese history journal</h1>
-    <p class="lede">Choose a journal and PaperStyle applies the typeface, spacing, margins and notes its editors ask for. Before you download, every character is checked against your original, and the file never leaves your computer.</p>
+    <p class="lede">Choose a journal and PaperStyle applies the typeface, spacing, margins and notes its editors ask for, then corrects the citations in your notes as tracked changes you review in Word. Your file never leaves your computer.</p>
   </div>
 
   <section class="wrap workspace" id="formatter" aria-label="Formatter">
@@ -66,7 +66,7 @@
       <div class="go">
         <button class="checkStatus" id="checkStatus" aria-haspopup="dialog"></button>
         <button class="primary" id="start"><i data-i="Download"></i>Review and download</button>
-        <p class="safe"><i data-i="ShieldCheck"></i>Only the layout changes. Your words stay as written.</p>
+        <p class="safe" id="safe"><i data-i="ShieldCheck"></i><span>Only the layout changes. Your words stay as written.</span></p>
         <button id="mobilePreview" class="link">See the preview</button>
       </div>
     </div>
@@ -113,8 +113,8 @@
 
   <section class="wrap section roadmap" id="roadmap" aria-labelledby="roadmap-title">
     <div class="sectionHead">
-      <h2 id="roadmap-title">What comes next</h2>
-      <p>Formatting is the first of three tools. The next one corrects citations to the journal’s style, and the one after that checks them against publication records.</p>
+      <h2 id="roadmap-title">What PaperStyle does</h2>
+      <p>PaperStyle formats the manuscript and corrects the citations in its notes. The next tool will check citations against publication records.</p>
     </div>
     <div class="roadGrid">
       <ol class="stages">
@@ -123,10 +123,10 @@
           <h3>Manuscript formatting</h3>
           <p>Typeface, size, margins, line spacing, and conversion between footnotes and endnotes. Your text is never altered, and every character is compared with the original before you download.</p>
         </li>
-        <li class="stage next">
-          <p class="status">In development</p>
+        <li class="stage now">
+          <p class="status">New</p>
           <h3>Citation correction</h3>
-          <p>Recognizes books, journal articles, chapters and archival documents in your notes and bibliography, then corrects punctuation, italics and abbreviations to match the journal. You approve every change.</p>
+          <p>Recognizes books, articles, chapters, Chinese-language and premodern works, and archival documents in your notes. It corrects italics, punctuation, places of publication and characters for the journal, shortens later citations and replaces ibid. Each change is a tracked change you accept or reject in Word.</p>
         </li>
         <li class="stage later">
           <p class="status">Planned</p>
@@ -135,7 +135,7 @@
         </li>
       </ol>
       <figure class="proofDemo" aria-labelledby="demo-caption">
-        <figcaption id="demo-caption">How citation correction will mark a footnote for <cite>Twentieth-Century China</cite></figcaption>
+        <figcaption id="demo-caption">How citation correction marks a footnote for <cite>Twentieth-Century China</cite></figcaption>
         <div class="slip">
           <p class="marked"><span class="n">1</span>Timothy Brook, <del>“</del><span class="ital">The Confusions of Pleasure: Commerce and Culture in Ming China</span><del>,”</del> <ins>(</ins><del>Berkeley: </del>University of California Press, 1998<del>, pp.</del><ins>),</ins> 45.</p>
           <ul class="marks">
@@ -155,13 +155,15 @@
       <div id="privacy"><dt>Does my manuscript leave my computer?</dt>
         <dd>No. Your browser reads, formats and checks the file in this page’s memory. PaperStyle uploads nothing, stores nothing and runs no analytics. The web host only sees the ordinary request for the page. You can also <a href="./PaperStyle.html" download="PaperStyle.html" class="offlineLink">download the offline version</a> and use it without a connection.</dd></div>
       <div><dt>How do I know my text wasn’t changed?</dt>
-        <dd>Before the download button appears, PaperStyle opens the formatted copy again and compares it with your original: every piece of text in the body, notes and bibliography, along with note anchors, reference-manager fields, links and bookmarks. If anything differs, the download is blocked. Images, comments and document properties are carried over untouched.</dd></div>
+        <dd>Before the download button appears, PaperStyle opens the formatted copy again and compares it with your original: every piece of text in the body, notes and bibliography, along with note anchors, reference-manager fields, links and bookmarks. Citation corrections are the only edits to your words, and each one is a tracked change; PaperStyle confirms that rejecting all of them gives back your original notes exactly. If anything differs, the download is blocked. Images, comments and document properties are carried over untouched.</dd></div>
+      <div><dt>What does citation correction change?</dt>
+        <dd>It reads each note and recognizes books, journal articles, chapters in edited volumes, Chinese-language works given in pinyin with characters, premodern works cited by juan, and archival documents. Where it can account for every part of a citation, it applies Chicago notes style together with the journal’s own rules on places of publication, characters and ibid.: italics or quotation marks for titles, punctuation, no “p.” or “pp.”, and short forms for later citations. Archival call numbers and dates stay as written. Citations it can’t read completely are left alone and listed in the report. The bibliography isn’t changed yet.</dd></div>
       <div><dt>Which files work?</dt>
         <dd>Word .docx files up to 20 MB. Save an older .doc file as .docx first. Encrypted or restricted files, macros, digital signatures and unresolved tracked changes aren’t supported.</dd></div>
       <div><dt>How does PaperStyle find my bibliography?</dt>
         <dd>Put a heading such as Bibliography, References or Works Cited in a paragraph of its own, or apply Word’s Bibliography style to the entries. Keep each entry in its own paragraph.</dd></div>
       <div><dt>What should I still check in Word?</dt>
-        <dd>Page breaks, figures, tables, equations, headers and footers, and fields such as page numbers or reference-manager citations. The preview shows continuous text; Word decides where pages break. Each journal’s checklist lists the requirements PaperStyle can’t apply for you.</dd></div>
+        <dd>The tracked citation changes, on Word’s Review tab. Then page breaks, figures, tables, equations, headers and footers, and fields such as page numbers or reference-manager citations. The preview shows continuous text; Word decides where pages break. Each journal’s checklist lists the requirements PaperStyle can’t apply for you.</dd></div>
       <div><dt>Is PaperStyle connected to these journals?</dt>
         <dd>No. It’s an independent tool. Requirements are summarized from each journal’s published guidelines, with a link to the source. Read the current guidelines before you submit.</dd></div>
     </dl>

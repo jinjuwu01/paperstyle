@@ -20,7 +20,8 @@ with sync_playwright() as p:
     b=p.chromium.launch(executable_path=chrome())
     page=b.new_page()
     page.add_script_tag(path=root/'eng-test.js')
-    for path in sorted(list((root/'fixtures').glob('*.docx'))+[root.parent/'src/sample.docx']):
+    # citations*.docx belong to check_citations.py.
+    for path in sorted([f for f in (root/'fixtures').glob('*.docx') if not f.name.startswith('citations')]+[root.parent/'src/sample.docx']):
         bs=base64.b64encode(path.read_bytes()).decode('ascii')
         for preset in ['footnote','endnote']:
             # Footnote runs use US Letter, 1-inch margins and a Chinese typeface.
@@ -39,7 +40,8 @@ with sync_playwright() as p:
                 assert path.stem=='tracked' and 'tracked changes' in data[1]
                 continue
             expected=0
-            if (path.stem in ('sample','basic','foot','linked','emptydest','justified') and preset=='endnote') or (path.stem=='end' and preset=='footnote'): expected=1
+            if (path.stem in ('basic','foot','linked','emptydest','justified') and preset=='endnote') or (path.stem=='end' and preset=='footnote'): expected=1
+            if path.stem=='sample' and preset=='endnote': expected=6
             assert data[2]==expected, (path,preset,data[1:])
             assert (path.stem=='both')==bool(data[1])
             assert data[3]==2

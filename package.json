@@ -1,11 +1,11 @@
 {
   "name": "paperstyle",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "PaperStyle: in-browser Word formatting for Chinese history journals",
   "scripts": {
     "build": "node build.mjs",
     "start": "python -m http.server 3000 --bind 127.0.0.1 --directory docs",
-    "test": "python tests/fixtures/make.py && python tests/check_docx.py",
+    "test": "node tests/citations.test.mjs && python tests/fixtures/make.py && python tests/check_docx.py && python tests/check_citations.py",
     "test:ui": "python tests/e2e.py && python tests/layout.py"
   },
   "license": "UNLICENSED",
